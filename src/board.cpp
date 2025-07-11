@@ -1,0 +1,337 @@
+#include "board.hpp"
+#include "move.hpp"
+#include "move_generation.hpp"
+#include <array>
+#include <cstdint>
+#include <vector>
+#include <iostream>
+#include <string>
+#include <sstream>
+#include <cctype>
+
+std::array<uint64_t, 12> bitboards;
+int epSquare;
+bool canCastleShortWhite_;
+bool canCastleLongWhite_;
+bool canCastleShortBlack_;
+bool canCastleLongBlack_;
+bool whiteTurn;
+static constexpr int rows = 8;
+static constexpr int cols = 8;
+static constexpr int kingOffset = 56;
+
+static constexpr int beforeShortCastleRookIdx = 7;
+static constexpr int afterShortCastleKingIdx = 6;
+static constexpr int afterShortCastleRookIdx = 5;
+
+static constexpr int beforeLongCastleRookIdx = 0;
+static constexpr int afterLongCastleKingIdx = 2;
+static constexpr int afterLongCastleRookIdx = 3;
+
+// Default constructor
+// Starting position
+Board::Board()
+{
+
+    // WHITE: 0 -> Pawn, 1 -> Knight, 2 -> Bishop, 3 -> Rook, 4 -> Queen, 5 -> King
+    // +6 to idx for black pieces
+    bitboards[0] = 0xFFULL << cols;
+    bitboards[1] = 0b1000010ULL;
+    bitboards[2] = 0b100100ULL;
+    bitboards[3] = 0b10000001ULL;
+    bitboards[4] = 0b1000ULL;
+    bitboards[5] = 0b10000ULL;
+
+    bitboards[6] = bitboards[0] << (cols * 5);
+    bitboards[7] = bitboards[1] << (cols * 7);
+    bitboards[8] = bitboards[2] << (cols * 7);
+    bitboards[9] = bitboards[3] << (cols * 7);
+    bitboards[10] = bitboards[4] << (cols * 7);
+    bitboards[11] = bitboards[5] << (cols * 7);
+
+    epSquare = -1;
+    canCastleShortWhite_ = true;
+    canCastleLongWhite_ = true;
+    canCastleShortBlack_ = true;
+    canCastleLongBlack_ = true;
+
+    whiteTurn = true;
+
+}
+
+Board::Board(const Board& other)
+{
+    for (int i = 0; i < 12; i++) bitboards[i] = other.bitboards[i];
+    epSquare = other.epSquare;
+    canCastleShortWhite_ = other.canCastleShortWhite_;
+    canCastleLongWhite_ = other.canCastleLongWhite_;
+    canCastleShortBlack_ = other.canCastleShortBlack_;
+    canCastleLongBlack_ = other.canCastleLongBlack_;
+    whiteTurn = other.whiteTurn;
+}
+
+Board::Board(std::string fen)
+{
+
+    bitboards.fill(0ULL); // clear all boards
+    epSquare = -1;
+
+    std::istringstream iss(fen);
+    std::string boardPart, activeColor, castling, ep;
+    iss >> boardPart >> activeColor >> castling >> ep;
+
+    int square = 56;  // a8
+    for (char c : boardPart){
+        if (c == '/') square -= 16; // go down a rank
+        else if (isdigit(c)) square += (c - '0'); // skip empty squares
+        else{
+            int idx = pieceToBitboardIdx(c);
+            if (idx != -1) bitboards[idx] |= (1ULL << square);
+            square++;
+        }
+    }
+
+    whiteTurn = (activeColor == "w");
+
+    canCastleShortWhite_ = castling.find('K') != std::string::npos;
+    canCastleLongWhite_  = castling.find('Q') != std::string::npos;
+    canCastleShortBlack_ = castling.find('k') != std::string::npos;
+    canCastleLongBlack_  = castling.find('q') != std::string::npos;
+
+    if (ep != "-" && ep.size() == 2) {
+        int file = ep[0] - 'a';
+        int rank = ep[1] - '1';
+        epSquare = rank * 8 + file;
+    } else {
+        epSquare = -1;
+    }
+}
+
+int Board::pieceToBitboardIdx(char c)
+{
+    switch (c) {
+        case 'P': return 0;
+        case 'N': return 1;
+        case 'B': return 2;
+        case 'R': return 3;
+        case 'Q': return 4;
+        case 'K': return 5;
+        case 'p': return 6;
+        case 'n': return 7;
+        case 'b': return 8;
+        case 'r': return 9;
+        case 'q': return 10;
+        case 'k': return 11;
+        default: return -1;
+    }
+}
+
+// for testing
+bool Board::operator==(const Board& other) const
+{
+    return bitboards == other.bitboards &&
+           epSquare == other.epSquare &&
+           canCastleShortWhite_ == other.canCastleShortWhite_ &&
+           canCastleLongWhite_ == other.canCastleLongWhite_ &&
+           canCastleShortBlack_ == other.canCastleShortBlack_ &&
+           canCastleLongBlack_ == other.canCastleLongBlack_ &&
+           whiteTurn == other.whiteTurn;
+}
+
+std::vector<Move> Board::legalMoves()
+{
+    std::vector<Move> allMoves = generateMoves(*this, whiteTurn);
+    checkLegalMoves(allMoves);
+    return allMoves;
+}
+
+void Board::checkLegalMoves(std::vector<Move>& moves) const
+{
+
+    // makes it O(n) instead of O(n^2)
+    // small impact becuase there are only around 30 moves on average but it is more efficient
+    moves.erase(std::remove_if(moves.begin(), moves.end(),
+    [this](const Move& move) {
+        Board child(*this);
+        child.makeMove(move);
+        return child.inCheck();
+    }), moves.end());
+
+}
+
+bool Board::inCheck()
+{
+    int kingIdx = findKing(!whiteTurn);
+    uint64_t allMoves = generateAttackingMask(*this, whiteTurn);
+    return allMoves & (1ULL << kingIdx);
+}
+
+bool Board::inMate()
+{
+    return inCheck() && legalMoves().size() == 0;
+}
+
+bool Board::inStalemate()
+{
+    return !inCheck() && legalMoves().size() == 0;
+}
+
+bool Board::isInsufficientMaterial() const
+{
+
+    // Check for any pawns, rooks, or queens on the board (can checkmate with them only)
+    if (bitboards[0] | bitboards[3] | bitboards[4] | bitboards[6] | bitboards[9] | bitboards[10])
+        return false;
+
+    // Count remaining minor pieces
+    int whiteKnights = __builtin_popcountll(bitboards[1]);
+    int blackKnights = __builtin_popcountll(bitboards[7]);
+    int whiteBishops = __builtin_popcountll(bitboards[2]);
+    int blackBishops = __builtin_popcountll(bitboards[8]);
+
+    int totalKnights = whiteKnights + blackKnights;
+    int totalBishops = whiteBishops + blackBishops;
+
+    if (totalKnights == 0 && totalBishops == 0) return true;
+
+    if (totalKnights == 1 && totalBishops == 0) return true;
+    if (totalKnights == 0 && totalBishops == 1) return true;
+
+    // King + bishop vs King + bishop (same-colored bishops)
+    if (totalKnights == 0 && totalBishops == 2){
+        // Get square colors of bishops
+        int whiteSq = __builtin_ctzll(bitboards[2]);
+        int blackSq = __builtin_ctzll(bitboards[8]);
+        bool whiteDark = (whiteSq / 8 + whiteSq % 8) % 2 == 1;
+        bool blackDark = (blackSq / 8 + blackSq % 8) % 2 == 1;
+        return whiteDark == blackDark;
+    }
+
+    return false;
+}
+
+bool Board::isGameOver()
+{
+    // shortened instead of calling inMate() and inStalemate()
+    return legalMoves().size() == 0 || isInsufficientMaterial();
+}
+
+int Board::findKing(bool whiteKing) const
+{
+    int idx = whiteKing ? 5 : 11;
+    for (int i = 0; i < 64; i++) if (bitboards[idx] & (1ULL << i)) return i;
+    return -1;
+}
+
+void Board::makeMove(const Move& move)
+{
+
+    int savedEpSquare = epSquare;  // save current epSquare
+    epSquare = -1;                 // reset for next position
+
+    if (move.isShortCastle()) castle(afterShortCastleKingIdx, beforeShortCastleRookIdx, afterShortCastleRookIdx);
+    else if (move.isLongCastle()) castle(afterLongCastleKingIdx, beforeLongCastleRookIdx, afterLongCastleRookIdx);
+    else if (move.isEnPassant()) enPassant(move.from(), savedEpSquare);
+    else if (move.isPromotion()) promote(move.from(), move.to(), move.promotionPiece());
+
+    else{
+        if (move.from() == -1) std::cout << "249\n";
+        if (move.to() == -1) std::cout << "250\n";
+        int thisPieceIdx = pieceAt(move.from());
+        int pieceToTakeIdx = pieceAt(move.to());
+
+        bitboards[thisPieceIdx] ^= 1ULL << move.from();
+        bitboards[thisPieceIdx] ^= 1ULL << move.to();
+
+        if (pieceToTakeIdx != -1) bitboards[pieceToTakeIdx] ^= 1ULL << move.to();
+        updateCastlingRights(move, thisPieceIdx);
+
+        // en passant logic
+        if (thisPieceIdx%6 == 0 && abs(move.to()-move.from()) == 16) epSquare = (move.from() + move.to()) / 2;
+    }
+
+    whiteTurn = !whiteTurn;
+}
+
+void Board::castle(int afterCastleKingIdx, int beforeCastleRookIdx, int afterCastleRookIdx)
+{
+    int addIdx = whiteTurn ? 0 : 56;
+    int bbIdx = whiteTurn ? 0 : 6;
+    bitboards[bbIdx+5] = 1ULL << (afterCastleKingIdx + addIdx);
+
+    bitboards[bbIdx+3] ^= 1ULL << (beforeCastleRookIdx + addIdx);
+    bitboards[bbIdx+3] ^= 1ULL << (afterCastleRookIdx + addIdx);
+}
+
+void Board::enPassant(int sqFrom, int enPassantSquare)
+{
+    int ownPawnIdx = whiteTurn ? 0 : 6;
+    int oppPawnIdx = whiteTurn ? 6 : 0;
+    int pawnTakenIdxOffset = whiteTurn ? -8 : 8;
+
+    bitboards[ownPawnIdx] ^= 1ULL << sqFrom;
+    bitboards[ownPawnIdx] ^= 1ULL << enPassantSquare;
+
+    bitboards[oppPawnIdx] ^= 1ULL << (enPassantSquare + pawnTakenIdxOffset);
+}
+
+void Board::promote(int from, int to, int promoPiece)
+{
+    int ownPawnIdx = whiteTurn ? 0 : 6;
+    int pieceToTakeIdx = pieceAt(to);
+
+    bitboards[ownPawnIdx] ^= 1ULL << from;
+    bitboards[ownPawnIdx+promoPiece] ^= 1ULL << to;
+
+    if (pieceToTakeIdx != -1) bitboards[pieceToTakeIdx] ^= 1ULL << to;
+}
+
+int Board::pieceAt(int sq) const
+{
+    for (int i = 0; i < 12; i++) if (bitboards[i] & (1ULL << sq)) return i;
+    return -1;
+}
+
+void Board::updateCastlingRights(const Move& move, int pieceType)
+{
+
+    if (pieceType == 5) { canCastleLongWhite_ = false; canCastleShortWhite_ = false; }
+    else if (pieceType == 11) { canCastleLongBlack_ = false; canCastleShortBlack_ = false; }
+    else if (pieceType == 3){
+        if (move.from() == beforeLongCastleRookIdx+kingOffset) canCastleLongWhite_ = false;
+        else if (move.from() == beforeShortCastleRookIdx) canCastleShortWhite_ = false;
+    }
+    else if (pieceType == 9){
+        if (move.from() == (beforeLongCastleRookIdx+kingOffset)) canCastleLongBlack_ = false;
+        else if (move.from() == (beforeShortCastleRookIdx+kingOffset)) canCastleShortBlack_ = false;
+    }
+
+}
+
+std::array<uint64_t, 12> Board::getBitboards() const { return bitboards; }
+bool Board::turn() const { return whiteTurn; }
+int Board::enPassantSquare() const { return epSquare; }
+uint64_t Board::allPieces() const
+{ 
+    uint64_t allPieces = 0ULL;
+    for (int i = 0; i < 12; i++) { allPieces |= bitboards[i]; }
+    return allPieces;
+}
+uint64_t Board::oppPieces() const
+{
+    int add = whiteTurn ? 6 : 0;
+    uint64_t oppPieces = 0ULL;
+    for (int i = 0; i < 6; i++) { oppPieces |= bitboards[i+add]; }
+    return oppPieces;
+}
+uint64_t Board::ownPieces() const
+{
+    int add = whiteTurn ? 0 : 6;
+    uint64_t ownPieces = 0ULL;
+    for (int i = 0; i < 6; i++) { ownPieces |= bitboards[i+add]; }
+    return ownPieces;
+}
+bool Board::canCastleShortWhite() const { return canCastleShortWhite_; }
+bool Board::canCastleLongWhite() const { return canCastleLongWhite_; }
+bool Board::canCastleShortBlack() const { return canCastleShortBlack_; }
+bool Board::canCastleLongBlack() const { return canCastleLongBlack_; }
