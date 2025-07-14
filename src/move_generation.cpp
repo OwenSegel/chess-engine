@@ -18,15 +18,21 @@ static constexpr uint64_t lastRankMask = firstRankMask << kingOffset;
 
 static void generateBitboardMoves(int from, int pieceType, uint64_t squaresTo, std::vector<Move>& moves)
 {
-    for (int i = 0; i < 64; i++) if (squaresTo & (1ULL << i)) moves.emplace_back(from, i, pieceType);
+    while (squaresTo){
+        int to = __builtin_ctzll(squaresTo); // index of least significant bit
+        squaresTo &= squaresTo - 1;          // clear least significant bit
+        moves.emplace_back(from, to, pieceType);
+    }
 }
 
 static void generatePromotionMoves(int from, uint64_t squaresTo, std::vector<Move>& moves)
 {
-    for (int i = 0; i < 8; i++) if (squaresTo & (1ULL << i)) for (int promoPiece = 1; promoPiece < 5; promoPiece++)
-        moves.emplace_back(from, i, 0, Move::Type::Promotion, promoPiece);
-    for (int i = 56; i < 64; i++) if (squaresTo & (1ULL << i)) for (int promoPiece = 1; promoPiece < 5; promoPiece++)
-        moves.emplace_back(from, i, 0, Move::Type::Promotion, promoPiece);    
+    while (squaresTo){
+        int to = __builtin_ctzll(squaresTo); // index of least significant bit
+        squaresTo &= squaresTo - 1;          // clear least significant bit
+        for (int promoPiece = 1; promoPiece < 5; promoPiece++)
+            moves.emplace_back(from, to, 0, Move::Type::Promotion, promoPiece);
+    }
 }
 
 static void castlingMoves(uint64_t allPieces, bool turn, bool canCastleShort, bool canCastleLong, std::vector<Move>& moves)
