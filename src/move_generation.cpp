@@ -57,10 +57,8 @@ std::vector<Move> generateMoves(const Board& board, bool turn)
     int add = turn ? 0 : 6;
     std::vector<Move> allMoves;
 
-    uint64_t pawns = bitboards[add];
-    while (pawns){
-        int to = __builtin_ctzll(pawns);
-        pawns &= pawns - 1;
+    // pawns
+    FOR_EACH_BIT(bitboards[add], to){
 
         uint64_t movesMask = diagPawnMoves(turn, to);
 
@@ -78,37 +76,17 @@ std::vector<Move> generateMoves(const Board& board, bool turn)
         generateBitboardMoves(to, 0, movesMask, allMoves);
     }
 
-    uint64_t knights = bitboards[add+1];
-    while (knights){
-        int to = __builtin_ctzll(knights);
-        knights &= knights - 1;
-        generateBitboardMoves(to, 1, knightMoves(to) & ~ownPieces, allMoves);
-    }
+    // knights
+    FOR_EACH_BIT(bitboards[add+1], to) generateBitboardMoves(to, 1, knightMoves(to) & ~ownPieces, allMoves);
 
-    uint64_t bishops = bitboards[add+2];
-    while (bishops){
-        int to = __builtin_ctzll(bishops);
-        bishops &= bishops - 1;
+    // bishops
+    FOR_EACH_BIT(bitboards[add+2], to) generateBitboardMoves(to, 2, bishopMoves(to, allPieces, ownPieces), allMoves);
 
-        generateBitboardMoves(to, 2, bishopMoves(to, allPieces, ownPieces), allMoves);
-    }
+    // rooks
+    FOR_EACH_BIT(bitboards[add+3], to) generateBitboardMoves(to, 3, rookMoves(to, allPieces, ownPieces), allMoves);
 
-    uint64_t rooks = bitboards[add+3];
-    while (rooks){
-        int to = __builtin_ctzll(rooks);
-        rooks &= rooks - 1;
-
-        generateBitboardMoves(to, 3, rookMoves(to, allPieces, ownPieces), allMoves);
-    }
-
-    uint64_t queens = bitboards[add+4];
-    while (queens){
-        int i = __builtin_ctzll(queens);
-        queens &= queens - 1;
-
-        uint64_t moves = bishopMoves(i, allPieces, ownPieces) | rookMoves(i, allPieces, ownPieces);
-        generateBitboardMoves(i, 4, moves, allMoves);
-    }
+    // queens
+    FOR_EACH_BIT(bitboards[add+4], to) generateBitboardMoves(to, 4, bishopMoves(to, allPieces, ownPieces) | rookMoves(to, allPieces, ownPieces), allMoves);
 
     // only one king per side
     uint64_t king = bitboards[add+5];
