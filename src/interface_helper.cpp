@@ -63,6 +63,7 @@ void printMove(const Move& move, int pieceIdx)
     else if (move.isLongCastle()) std::cout << "O-O-O";
     else std::cout << unicodePieces[pieceIdx] << fileLetters[move.to()%8] << move.to()/8+1;
     if (move.isPromotion()) std::cout << "=" + unicodePieces[move.promotionPiece()];
+    // std::cout << " Move Type: " << (static_cast<uint8_t>(move.type()));
 }
 
 void printMoveList(const std::vector<Move>& moves, Board& board)

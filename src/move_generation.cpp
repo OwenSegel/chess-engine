@@ -44,7 +44,7 @@ static void castlingMoves(uint64_t allPieces, bool turn, bool canCastleShort, bo
         moves.emplace_back(Move::LongCastle());
 }
 
-std::vector<Move> generateMoves(const Board& board, bool turn)
+void generateMoves(const Board& board, bool turn, std::vector<Move>& allMoves)
 {
 
     std::array<uint64_t, 12> bitboards = board.getBitboards();
@@ -55,7 +55,6 @@ std::vector<Move> generateMoves(const Board& board, bool turn)
     bool canCastleLong = turn ? board.canCastleLongWhite() : board.canCastleLongBlack();
     bool canCastleShort = turn ? board.canCastleShortWhite() : board.canCastleShortBlack();
     int add = turn ? 0 : 6;
-    std::vector<Move> allMoves;
 
     // pawns
     FOR_EACH_BIT(bitboards[add], to){
@@ -97,8 +96,6 @@ std::vector<Move> generateMoves(const Board& board, bool turn)
         castlingMoves(allPieces, turn, canCastleShort, canCastleLong, allMoves);
     }
 
-    return allMoves;
-
 }
 
 uint64_t generateAttackingMask(const Board& board, bool turn)
@@ -111,21 +108,18 @@ uint64_t generateAttackingMask(const Board& board, bool turn)
 
     uint64_t moves = 0ULL;
 
-    for (int i = 0; i < 64; i++){
-
-        // pawns
-        if (bitboards[add] & (1ULL << i)) moves |= diagPawnMoves(turn, i);
-        // knights
-        else if (bitboards[add+1] & (1ULL << i)) moves |= knightMoves(i) & ~ownPieces;
-        // king
-        else if (bitboards[add+5] & (1ULL << i)) moves |= kingMoves(i) & ~ownPieces;
-        // Bishops
-        else if (bitboards[add+2] & (1ULL << i)) moves |= bishopMoves(i, allPieces, ownPieces);
-        // Rooks
-        else if (bitboards[add+3] & (1ULL << i)) moves |= rookMoves(i, allPieces, ownPieces);
-        // Queen
-        else if (bitboards[add+4] & (1ULL << i)) moves |= bishopMoves(i, allPieces, ownPieces) | rookMoves(i, allPieces, ownPieces);
-    }
+    // pawns
+    FOR_EACH_BIT(bitboards[add], to) moves |= diagPawnMoves(turn, to);
+    // knights
+    FOR_EACH_BIT(bitboards[add+1], to) moves |= knightMoves(to) & ~ownPieces;
+    // Bishops
+    FOR_EACH_BIT(bitboards[add+2], to) moves |= bishopMoves(to, allPieces, ownPieces);
+    // Rooks
+    FOR_EACH_BIT(bitboards[add+3], to) moves |= rookMoves(to, allPieces, ownPieces);
+    // Queen
+    FOR_EACH_BIT(bitboards[add+4], to) moves |= bishopMoves(to, allPieces, ownPieces) | rookMoves(to, allPieces, ownPieces);
+    // king
+    FOR_EACH_BIT(bitboards[add+5], to) moves |= kingMoves(to) & ~ownPieces;
 
     return moves;
 }

@@ -9,13 +9,6 @@
 #include <sstream>
 #include <cctype>
 
-std::array<uint64_t, 12> bitboards;
-int epSquare;
-bool canCastleShortWhite_;
-bool canCastleLongWhite_;
-bool canCastleShortBlack_;
-bool canCastleLongBlack_;
-bool whiteTurn;
 static constexpr int rows = 8;
 static constexpr int cols = 8;
 static constexpr int kingOffset = 56;
@@ -27,6 +20,8 @@ static constexpr int afterShortCastleRookIdx = 5;
 static constexpr int beforeLongCastleRookIdx = 0;
 static constexpr int afterLongCastleKingIdx = 2;
 static constexpr int afterLongCastleRookIdx = 3;
+static constexpr int longCastleUnattackedMask = 0b111 << 2;
+static constexpr int shortCastleUnattackedMask = 0b111 << 4;
 
 // Default constructor
 // Starting position
@@ -138,28 +133,39 @@ bool Board::operator==(const Board& other) const
            whiteTurn == other.whiteTurn;
 }
 
-std::vector<Move> Board::legalMoves()
+void Board::legalMoves(std::vector<Move>& moves)
 {
-    std::vector<Move> allMoves = generateMoves(*this, whiteTurn);
-    checkLegalMoves(allMoves);
-    return allMoves;
+    generateMoves(*this, whiteTurn, moves);
+    checkLegalMoves(moves);
 }
 
-void Board::checkLegalMoves(std::vector<Move>& moves) const
+void Board::checkLegalMoves(std::vector<Move>& moves)
 {
 
     // makes it O(n) instead of O(n^2)
     // small impact becuase there are only around 30 moves on average but it is more efficient
     moves.erase(std::remove_if(moves.begin(), moves.end(),
-    [this](const Move& move) {
-        Board child(*this);
-        child.makeMove(move);
-        return child.inCheck();
+    [this](const Move& move){
+        if (move.isShortCastle()) return checkCastleLegality(true);
+        else if (move.isLongCastle()) return checkCastleLegality(false);
+        else{
+            Board child(*this);
+            child.makeMove(move);
+            return child.inCheck();
+        }
     }), moves.end());
 
 }
 
-bool Board::inCheck()
+bool Board::checkCastleLegality(bool isShortCastle) const
+{
+    int offset = whiteTurn ? 0 : kingOffset;
+    uint64_t attackers = generateAttackingMask(*this, whiteTurn);
+    uint64_t castlingPath = (isShortCastle ? shortCastleUnattackedMask : longCastleUnattackedMask) << offset;
+    return (attackers & castlingPath) == 0;
+}
+
+bool Board::inCheck() const
 {
     int kingIdx = findKing(!whiteTurn);
     uint64_t allMoves = generateAttackingMask(*this, whiteTurn);
@@ -168,12 +174,18 @@ bool Board::inCheck()
 
 bool Board::inMate()
 {
-    return inCheck() && legalMoves().size() == 0;
+    std::vector<Move> moves;
+    moves.reserve(40);
+    legalMoves(moves);
+    return inCheck() && moves.size() == 0;
 }
 
 bool Board::inStalemate()
 {
-    return !inCheck() && legalMoves().size() == 0;
+    std::vector<Move> moves;
+    moves.reserve(40);
+    legalMoves(moves);
+    return !inCheck() && moves.size() == 0;
 }
 
 bool Board::isInsufficientMaterial() const
@@ -212,8 +224,11 @@ bool Board::isInsufficientMaterial() const
 
 bool Board::isGameOver()
 {
+    std::vector<Move> moves;
+    moves.reserve(40);
+    legalMoves(moves);
     // shortened instead of calling inMate() and inStalemate()
-    return legalMoves().size() == 0 || isInsufficientMaterial();
+    return moves.size() == 0 || isInsufficientMaterial();
 }
 
 int Board::findKing(bool whiteKing) const
@@ -235,8 +250,6 @@ void Board::makeMove(const Move& move)
     else if (move.isPromotion()) promote(move.from(), move.to(), move.promotionPiece());
 
     else{
-        if (move.from() == -1) std::cout << "249\n";
-        if (move.to() == -1) std::cout << "250\n";
         int thisPieceIdx = pieceAt(move.from());
         int pieceToTakeIdx = pieceAt(move.to());
 

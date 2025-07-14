@@ -10,14 +10,29 @@
 #include <string>
 #include <sstream>
 
+// captures - 0
+// ep - 1
+// castles - 2
+// promos - 3
+std::array<uint64_t, 4> moveTypes;
+
 uint64_t perft(Board& board, int depth)
 {
 
     if (depth == 0) return 1;
 
-    std::vector<Move> moves = board.legalMoves(); // Should generate only legal moves
+    std::vector<Move> moves;
+    moves.reserve(40);
+    board.legalMoves(moves);
     uint64_t nodes = 0;
     for (Move move : moves){
+        // if (depth == 1){
+        //     if (move.isEnPassant()) { moveTypes[0]++; moveTypes[1]++; }
+        //     else if (move.isShortCastle() || move.isLongCastle()) moveTypes[2]++;
+        //     else if (move.isPromotion()) moveTypes[3]++;
+        //     int pieceToCapture = board.pieceAt(move.to());
+        //     if (pieceToCapture != -1) moveTypes[0]++;
+        // }
         Board next(board);
         next.makeMove(move);
         nodes += perft(next, depth - 1);
@@ -26,58 +41,41 @@ uint64_t perft(Board& board, int depth)
 
 }
 
-void perftDivide(Board& board, int depth) {
-    auto moves = board.legalMoves();
-    int total = 0;
+uint64_t perftDivide(Board& board, int depth)
+{
+    std::vector<Move> moves;
+    moves.reserve(40);
+    board.legalMoves(moves);
+    uint64_t total = 0;
 
-    for (const auto& move : moves) {
+    for (const auto& move : moves){
         Board copy = board; // Use copy constructor
         copy.makeMove(move);
 
-        int count = perft(copy, depth - 1);
+        uint64_t count = perft(copy, depth - 1);
         total += count;
 
-        std::cout << move.toString() << ": " << count << "\n"; // You'll need to implement toString()
+        // printMove(move, copy.pieceAt(move.to()));
+        // std::cout << ": " << count << "\n"; // You'll need to implement toString()
     }
 
-    std::cout << "Total: " << total << "\n";
+    // std::cout << "Total: " << total << "\n";
+    return total;
+
 }
 
 int main()
 {
 
-    initMagicBitboards();
+    initMagicBitboards(); 
 
     Board board;
+    uint64_t total = 0ULL;
     auto start = std::chrono::high_resolution_clock::now();
-    perftDivide(board, 6);
+    for (int i = 0; i < 10; i++) total += perftDivide(board, 5);
     auto end = std::chrono::high_resolution_clock::now();
     std::chrono::duration<double> elapsed = end - start;
-    std::cout << "Generated In: " << elapsed.count() << " seconds\n";
-    
-
-    // Board board;
-    // printBoard(board.getBitboards());
-
-    // std::random_device rd;
-    // std::mt19937 gen(rd());
-    // std::uniform_real_distribution<> dist(0.0, 1.0);
-    // int moveNum = 0;
-    // bool playerTurn = true;
-
-    // while (!board.isGameOver() && moveNum < 1000){
-    //     std::vector<Move> moves = board.legalMoves();
-    //     printMoveList(moves, board);
-    //     int moveIdx = 0;
-    //     if (playerTurn){
-    //         std::cout << "Input Move Number: ";
-    //         std::cin >> moveIdx;
-    //     }
-    //     Move move = playerTurn ? moves[moveIdx-1] : moves[static_cast<int>(dist(gen) * moves.size())];
-    //     board.makeMove(move);
-    //     printUpdate(move, board);
-    //     moveNum++;
-    //     playerTurn = !playerTurn;
-    // }
+    // std::cout << "Generated In: " << elapsed.count() << " seconds\n";
+    std::cout << (total/elapsed.count()) << " Nodes Per Second\n";
 
 }

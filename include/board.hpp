@@ -27,9 +27,10 @@ class Board
         Board(std::string fen);
         int pieceToBitboardIdx(char c);
         bool operator==(const Board& other) const;
-        std::vector<Move> legalMoves();
-        void checkLegalMoves(std::vector<Move>& moves) const;
-        bool inCheck();
+        void legalMoves(std::vector<Move>& moves);
+        void checkLegalMoves(std::vector<Move>& moves);
+        bool checkCastleLegality(bool isShortCastle) const;
+        bool inCheck() const;
         bool inMate();
         bool inStalemate();
         bool isInsufficientMaterial() const;
