@@ -40,11 +40,29 @@ void printBoard(const std::array<uint64_t, 12>& bitboards)
 
 }
 
+void printBitboard(uint64_t bitboard)
+{
+
+    std::cout << "     a   b   c   d   e   f   g   h\n";
+    std::cout << "   +---+---+---+---+---+---+---+---+\n";
+    for (int rank = 7; rank >= 0; rank--){
+        std::cout << " " << rank + 1 << " ";
+        for (int file = 0; file < 8; file++){
+            int sq = rank * 8 + file;
+            std::cout << "| " << ((bitboard & (1ULL << sq)) ? "1" : " ") << " ";
+        }
+        std::cout << "| " << rank + 1 << "\n   +---+---+---+---+---+---+---+---+\n";
+    }
+    std::cout << "     a   b   c   d   e   f   g   h\n\n";
+
+}
+
 void printMove(const Move& move, int pieceIdx)
 {
-    if (move.isShortCastle()) std::cout << "O-O\n";
-    else if (move.isLongCastle()) std::cout << "O-O-O\n";
-    else std::cout << unicodePieces[pieceIdx] << fileLetters[move.to()%8] << move.to()/8+1 << "\n";
+    if (move.isShortCastle()) std::cout << "O-O";
+    else if (move.isLongCastle()) std::cout << "O-O-O";
+    else std::cout << unicodePieces[pieceIdx] << fileLetters[move.to()%8] << move.to()/8+1;
+    if (move.isPromotion()) std::cout << "=" + unicodePieces[move.promotionPiece()];
 }
 
 void printMoveList(const std::vector<Move>& moves, Board& board)
@@ -53,6 +71,7 @@ void printMoveList(const std::vector<Move>& moves, Board& board)
     for (int i = 0; i < moves.size(); i++){
         std::cout << (i+1) << ": ";
         printMove(moves[i], board.pieceAt(moves[i].from()));
+        std::cout << "\n";
     }
 }
 
@@ -63,6 +82,7 @@ void printUpdate(const Move& move, const Board& board)
 
     std::cout << (!board.turn() ? "White's Move: " : "Black's Move: ");
     printMove(move, board.pieceAt(move.to()));
+    std::cout << "\n";
     printBoard(board.getBitboards());
 
 }
