@@ -57,47 +57,66 @@ std::vector<Move> generateMoves(const Board& board, bool turn)
     int add = turn ? 0 : 6;
     std::vector<Move> allMoves;
 
-    for (int i = 0; i < 64; i++){
+    uint64_t pawns = bitboards[add];
+    while (pawns){
+        int to = __builtin_ctzll(pawns);
+        pawns &= pawns - 1;
 
-        // pawns
-        if (bitboards[add] & (1ULL << i)){
-            uint64_t movesMask = diagPawnMoves(turn, i);
-            // right now only taking moves have been generated
-            if (epSquare != -1 && movesMask & (1ULL << epSquare)) allMoves.emplace_back(i, epSquare, true);
-            movesMask &= oppPieces;
-            movesMask |= pushPawnMoves(turn, i, allPieces) & ~allPieces;
-            uint64_t promoMoves = movesMask & (firstRankMask | lastRankMask);
-            generatePromotionMoves(i, promoMoves, allMoves);
-            // remove promo moves from all moves
-            movesMask &= ~promoMoves;
-            generateBitboardMoves(i, 0, movesMask, allMoves);
-        }
+        uint64_t movesMask = diagPawnMoves(turn, to);
 
-        // knights
-        else if (bitboards[add+1] & (1ULL << i))
-            generateBitboardMoves(i, 1, knightMoves(i) & ~ownPieces, allMoves);
+        // can only take opp pieces
+        if (epSquare != -1 && movesMask & (1ULL << epSquare)) allMoves.emplace_back(to, epSquare, true);
+        movesMask &= oppPieces;
 
-        // king
-        else if (bitboards[add+5] & (1ULL << i)){
-            generateBitboardMoves(i, 2, kingMoves(i) & ~ownPieces, allMoves);
-            castlingMoves(allPieces, turn, canCastleShort, canCastleLong, allMoves);
-        }
+        movesMask |= pushPawnMoves(turn, to, allPieces) & ~allPieces;
 
-        // MAGIC BITBOARDS
-        // Bishops
-        else if (bitboards[add+2] & (1ULL << i))
-            generateBitboardMoves(i, 2, bishopMoves(i, allPieces, ownPieces), allMoves);
+        uint64_t promoMoves = movesMask & (firstRankMask | lastRankMask);
+        generatePromotionMoves(to, promoMoves, allMoves);
 
-        // Rooks
-        else if (bitboards[add+3] & (1ULL << i))
-            generateBitboardMoves(i, 3, rookMoves(i, allPieces, ownPieces), allMoves);
+        // remove promo moves from all moves
+        movesMask &= ~promoMoves;
+        generateBitboardMoves(to, 0, movesMask, allMoves);
+    }
 
-        // Queen
-        else if (bitboards[add+4] & (1ULL << i)){
-            uint64_t moves = bishopMoves(i, allPieces, ownPieces) | rookMoves(i, allPieces, ownPieces);
-            generateBitboardMoves(i, 4, moves, allMoves);
-        }
+    uint64_t knights = bitboards[add+1];
+    while (knights){
+        int to = __builtin_ctzll(knights);
+        knights &= knights - 1;
+        generateBitboardMoves(to, 1, knightMoves(to) & ~ownPieces, allMoves);
+    }
 
+    uint64_t bishops = bitboards[add+2];
+    while (bishops){
+        int to = __builtin_ctzll(bishops);
+        bishops &= bishops - 1;
+
+        generateBitboardMoves(to, 2, bishopMoves(to, allPieces, ownPieces), allMoves);
+    }
+
+    uint64_t rooks = bitboards[add+3];
+    while (rooks){
+        int to = __builtin_ctzll(rooks);
+        rooks &= rooks - 1;
+
+        generateBitboardMoves(to, 3, rookMoves(to, allPieces, ownPieces), allMoves);
+    }
+
+    uint64_t queens = bitboards[add+4];
+    while (queens){
+        int i = __builtin_ctzll(queens);
+        queens &= queens - 1;
+
+        uint64_t moves = bishopMoves(i, allPieces, ownPieces) | rookMoves(i, allPieces, ownPieces);
+        generateBitboardMoves(i, 4, moves, allMoves);
+    }
+
+    // only one king per side
+    uint64_t king = bitboards[add+5];
+    if (king){
+        int to = __builtin_ctzll(king);
+    
+        generateBitboardMoves(to, 5, kingMoves(to) & ~ownPieces, allMoves);
+        castlingMoves(allPieces, turn, canCastleShort, canCastleLong, allMoves);
     }
 
     return allMoves;
