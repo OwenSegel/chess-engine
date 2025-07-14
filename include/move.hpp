@@ -1,6 +1,6 @@
 #pragma once
 
-#include <string>
+#include <cstdint>
 
 class Move
 {
@@ -14,30 +14,21 @@ class Move
             EnPassant
         };
     private:
-        int from_;
-        int to_;
-        Type type_;
-        int promotionPiece_; // Only valid if type_ == Promotion
+        uint32_t data_;
 
     public:
-        Move(int from, int to);
-        Move(int from, int to, int promotionPiece);
-        std::string toString() const;
+        Move(int from, int to, int pieceType, Type type = Type::Normal, int promo = 0);
         static Move ShortCastle();
         static Move LongCastle();
-        Move(int from, int to, bool isEnPassant);
+        static Move EnPassant(int from, int to);
         int from() const;
         int to() const;
+        int pieceType() const;
         Type type() const;
         int promotionPiece() const;
         bool isPromotion() const;
         bool isShortCastle() const;
         bool isLongCastle() const;
         bool isEnPassant() const;
-
-    private:
-        // Private constructor for castling
-        explicit Move(Type t);
-
 
 };

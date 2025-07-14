@@ -1,66 +1,44 @@
-#include <string>
+#include <cstdint>
 #include "move.hpp"
 
-enum class Type : uint8_t {
-    Normal,
-    Promotion,
-    ShortCastle,
-    LongCastle,
-    EnPassant
+enum Type : uint8_t {
+    Normal = 0,
+    Promotion = 1,
+    ShortCastle = 2,
+    LongCastle = 3,
+    EnPassant = 4
 };
 
-int from_;
-int to_;
-Type type_;
-int promotionPiece_; // Only valid if type_ == Promotion
+uint32_t data_; // all move info here
+// bits 0-5 - from (0-63)
+// bits 6-11 - to (0-63)
+// bits 12-14 - piece type (0-5)
+// bits 15-17 - move type (0-4)
+// bits 18-20 - promo piece type (0-5)
 
-// Normal move
-Move::Move(int from, int to)
-    : from_(from), to_(to), type_(Type::Normal), promotionPiece_(0) {}
-
-// Promotion move
-Move::Move(int from, int to, int promotionPiece)
-    : from_(from), to_(to), type_(Type::Promotion), promotionPiece_(promotionPiece) {}
-
-std::string Move::toString() const
+// Constructors
+Move::Move(int from, int to, int pieceType, Move::Type type, int promo)
 {
-
-    if (isShortCastle()) return "O-O";
-    else if (isLongCastle()) return "O-O-O";
-
-    char files[] = "abcdefgh";
-    int fromFile = from_ % 8;
-    int fromRank = from_ / 8;
-    int toFile = to_ % 8;
-    int toRank = to_ / 8;
-
-    std::string str;
-    str += files[fromFile];
-    str += std::to_string(fromRank + 1);
-    str += files[toFile];
-    str += std::to_string(toRank + 1);
-    return str;
-
+    data_ = from
+            | (to << 6)
+            | (pieceType << 12)
+            | (static_cast<int>(type) << 15)
+            | (promo << 18);
 }
 
-// Castling moves
-Move Move::ShortCastle() { return Move(Type::ShortCastle); }
-Move Move::LongCastle() { return Move(Type::LongCastle); }
-
-// En passant move
-Move::Move(int from, int to, bool isEnPassant)
-    : from_(from), to_(to), type_(Type::EnPassant), promotionPiece_(0) {}
+Move Move::ShortCastle() { return Move(-1, -1, -1, Type::ShortCastle); }
+Move Move::LongCastle()  { return Move(-1, -1, -1, Type::LongCastle); }
+Move Move::EnPassant(int from, int to) { return Move(from, to, 0, Type::EnPassant); }
 
 // Getters
-int Move::from() const { return from_; }
-int Move::to() const { return to_; }
-Move::Type Move::type() const { return type_; }
-int Move::promotionPiece() const { return promotionPiece_; }
+int Move::from() const { return data_ & 0b111111; }
+int Move::to() const { return (data_ >> 6) & 0b111111; }
+int Move::pieceType() const { return (data_ >> 12) & 0b111; }
+Move::Type Move::type() const { return static_cast<Type>((data_ >> 15) & 0b111); }
+int Move::promotionPiece() const { return (data_ >> 18) & 0b111; }
 
-bool Move::isPromotion() const { return type_ == Type::Promotion; }
-bool Move::isShortCastle() const { return type_ == Type::ShortCastle; }
-bool Move::isLongCastle() const { return type_ == Type::LongCastle; }
-bool Move::isEnPassant() const { return type_ == Type::EnPassant; }
-
-// Private constructor for castling
-Move::Move(Move::Type t) : from_(-1), to_(-1), type_(t), promotionPiece_(0) {}
+// Flags
+bool Move::isPromotion() const { return type() == Type::Promotion; }
+bool Move::isShortCastle() const { return type() == Type::ShortCastle; }
+bool Move::isLongCastle() const { return type() == Type::LongCastle; }
+bool Move::isEnPassant() const { return type() == Type::EnPassant; }
