@@ -11,5 +11,6 @@
 
 class Board;  // forward declaration
 
-uint64_t generateAttackingMask(const Board& board, bool turn);
+bool isSquareAttacked(const Board& board, bool turn, int square);
 void generateMoves(const Board& board, bool turn, std::vector<Move>& allMoves);
+uint64_t generateAttackingMask(const Board& board, bool turn);

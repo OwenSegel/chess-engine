@@ -2,6 +2,7 @@
 
 #include "move.hpp"
 #include "move_generation.hpp"
+#include "undo.hpp"
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -36,13 +37,17 @@ class Board
         bool isInsufficientMaterial() const;
         bool isGameOver();
         int findKing(bool whiteKing) const;
-        void makeMove(const Move& move);
+        Undo createUndo();
+        int makeMove(const Move& move);
         void castle(int afterCastleKingIdx, int beforeCastleRookIdx, int afterCastleRookIdx);
         void enPassant(int sqFrom, int enPassantSquare);
-        void promote(int from, int to, int promoPiece);
+        int promote(int from, int to, int promoPiece);
+        void unmakeMove(const Move& move, const Undo& undo);
+        void unEnPassant(int from, int to);
+        void unpromote(int from, int to, int promoPieceType, int capturedPiece);
         int pieceAt(int sq) const;
-        void updateCastlingRights(const Move& move, int pieceType);
-        std::array<uint64_t, 12> getBitboards() const;
+        void updateCastlingRights(const Move& move, int pieceType, int capturedPieceIdx, int to);
+        const std::array<uint64_t, 12>& getBitboards() const;
         int enPassantSquare() const;
         bool turn() const;
         uint64_t allPieces() const;

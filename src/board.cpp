@@ -1,6 +1,8 @@
 #include "board.hpp"
 #include "move.hpp"
 #include "move_generation.hpp"
+#include "undo.hpp"
+#include "interface_helper.hpp"
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -13,6 +15,8 @@ static constexpr int rows = 8;
 static constexpr int cols = 8;
 static constexpr int kingOffset = 56;
 
+static constexpr int beforeCastleKingIdx = 4;
+
 static constexpr int beforeShortCastleRookIdx = 7;
 static constexpr int afterShortCastleKingIdx = 6;
 static constexpr int afterShortCastleRookIdx = 5;
@@ -20,8 +24,9 @@ static constexpr int afterShortCastleRookIdx = 5;
 static constexpr int beforeLongCastleRookIdx = 0;
 static constexpr int afterLongCastleKingIdx = 2;
 static constexpr int afterLongCastleRookIdx = 3;
-static constexpr int longCastleUnattackedMask = 0b111 << 2;
-static constexpr int shortCastleUnattackedMask = 0b111 << 4;
+
+static constexpr uint64_t shortCastleUnattackedMask = 0b111ULL << 4;
+static constexpr uint64_t longCastleUnattackedMask = 0b111ULL << 2;
 
 // Default constructor
 // Starting position
@@ -121,18 +126,6 @@ int Board::pieceToBitboardIdx(char c)
     }
 }
 
-// for testing
-bool Board::operator==(const Board& other) const
-{
-    return bitboards == other.bitboards &&
-           epSquare == other.epSquare &&
-           canCastleShortWhite_ == other.canCastleShortWhite_ &&
-           canCastleLongWhite_ == other.canCastleLongWhite_ &&
-           canCastleShortBlack_ == other.canCastleShortBlack_ &&
-           canCastleLongBlack_ == other.canCastleLongBlack_ &&
-           whiteTurn == other.whiteTurn;
-}
-
 void Board::legalMoves(std::vector<Move>& moves)
 {
     generateMoves(*this, whiteTurn, moves);
@@ -141,18 +134,28 @@ void Board::legalMoves(std::vector<Move>& moves)
 
 void Board::checkLegalMoves(std::vector<Move>& moves)
 {
-
     // makes it O(n) instead of O(n^2)
-    // small impact becuase there are only around 30 moves on average but it is more efficient
     moves.erase(std::remove_if(moves.begin(), moves.end(),
     [this](const Move& move){
-        if (move.isShortCastle()) return checkCastleLegality(true);
-        else if (move.isLongCastle()) return checkCastleLegality(false);
-        else{
-            Board child(*this);
-            child.makeMove(move);
-            return child.inCheck();
-        }
+
+        if (move.isShortCastle()) return !checkCastleLegality(true);
+        else if (move.isLongCastle()) return !checkCastleLegality(false);
+
+        Undo undo;
+        undo.epSquare = epSquare;
+        undo.canCastleShortWhite = canCastleShortWhite_;
+        undo.canCastleLongWhite  = canCastleLongWhite_;
+        undo.canCastleShortBlack = canCastleShortBlack_;
+        undo.canCastleLongBlack  = canCastleLongBlack_;
+        undo.capturedPiece = makeMove(move);
+
+        int kingSq = findKing(!whiteTurn);
+        bool kingAttacked = isSquareAttacked(*this, whiteTurn, kingSq);
+        // bool kingAttacked = inCheck();
+
+        unmakeMove(move, undo);
+        return kingAttacked;
+
     }), moves.end());
 
 }
@@ -160,16 +163,15 @@ void Board::checkLegalMoves(std::vector<Move>& moves)
 bool Board::checkCastleLegality(bool isShortCastle) const
 {
     int offset = whiteTurn ? 0 : kingOffset;
-    uint64_t attackers = generateAttackingMask(*this, whiteTurn);
+    uint64_t attackers = generateAttackingMask(*this, !whiteTurn);
     uint64_t castlingPath = (isShortCastle ? shortCastleUnattackedMask : longCastleUnattackedMask) << offset;
     return (attackers & castlingPath) == 0;
 }
 
 bool Board::inCheck() const
 {
-    int kingIdx = findKing(!whiteTurn);
-    uint64_t allMoves = generateAttackingMask(*this, whiteTurn);
-    return allMoves & (1ULL << kingIdx);
+    int kingSq = findKing(!whiteTurn);
+    return isSquareAttacked(*this, whiteTurn, kingSq);
 }
 
 bool Board::inMate()
@@ -234,36 +236,61 @@ bool Board::isGameOver()
 int Board::findKing(bool whiteKing) const
 {
     int idx = whiteKing ? 5 : 11;
-    for (int i = 0; i < 64; i++) if (bitboards[idx] & (1ULL << i)) return i;
-    return -1;
+    uint64_t kingBB = bitboards[idx];
+    return kingBB ? __builtin_ctzll(kingBB) : -1;
 }
 
-void Board::makeMove(const Move& move)
+Undo Board::createUndo()
+{
+    Undo undo;
+    undo.epSquare = epSquare;
+    undo.canCastleShortWhite = canCastleShortWhite_;
+    undo.canCastleLongWhite  = canCastleLongWhite_;
+    undo.canCastleShortBlack = canCastleShortBlack_;
+    undo.canCastleLongBlack  = canCastleLongBlack_;
+    return undo;
+}
+
+// returns index of captured piece
+int Board::makeMove(const Move& move)
 {
 
-    int savedEpSquare = epSquare;  // save current epSquare
-    epSquare = -1;                 // reset for next position
+    int savedEPsquare = epSquare;
+    epSquare = -1;
+    int capturedPiece = -1;
 
-    if (move.isShortCastle()) castle(afterShortCastleKingIdx, beforeShortCastleRookIdx, afterShortCastleRookIdx);
-    else if (move.isLongCastle()) castle(afterLongCastleKingIdx, beforeLongCastleRookIdx, afterLongCastleRookIdx);
-    else if (move.isEnPassant()) enPassant(move.from(), savedEpSquare);
-    else if (move.isPromotion()) promote(move.from(), move.to(), move.promotionPiece());
+    switch (move.type()){
+        case Move::Type::ShortCastle:
+            castle(afterShortCastleKingIdx, beforeShortCastleRookIdx, afterShortCastleRookIdx); break;
+        case Move::Type::LongCastle:
+            castle(afterLongCastleKingIdx, beforeLongCastleRookIdx, afterLongCastleRookIdx); break;
+        case Move::Type::EnPassant:
+            capturedPiece = whiteTurn ? 6 : 0;
+            enPassant(move.from(), savedEPsquare);
+            break;
+        case Move::Type::Promotion:
+            capturedPiece = promote(move.from(), move.to(), move.promotionPiece());
+            break;
+        case Move::Type::Normal:{
 
-    else{
-        int thisPieceIdx = pieceAt(move.from());
-        int pieceToTakeIdx = pieceAt(move.to());
+            int thisPieceIdx = move.pieceType() + (whiteTurn ? 0 : 6);
+            // int thisPieceIdx = pieceAt(move.from());
+            int pieceToTakeIdx = pieceAt(move.to());
 
-        bitboards[thisPieceIdx] ^= 1ULL << move.from();
-        bitboards[thisPieceIdx] ^= 1ULL << move.to();
+            bitboards[thisPieceIdx] ^= 1ULL << move.from();
+            bitboards[thisPieceIdx] ^= 1ULL << move.to();
 
-        if (pieceToTakeIdx != -1) bitboards[pieceToTakeIdx] ^= 1ULL << move.to();
-        updateCastlingRights(move, thisPieceIdx);
+            if (pieceToTakeIdx != -1) { capturedPiece = pieceToTakeIdx; bitboards[pieceToTakeIdx] ^= 1ULL << move.to(); }
+            updateCastlingRights(move, thisPieceIdx, pieceToTakeIdx, move.to());
 
-        // en passant logic
-        if (thisPieceIdx%6 == 0 && abs(move.to()-move.from()) == 16) epSquare = (move.from() + move.to()) / 2;
+            // en passant logic
+            // bit shift instead of division
+            if (move.pieceType() == 0 && abs(move.to()-move.from()) == 16) epSquare = (move.from() + move.to()) >> 1;
+        }
     }
 
     whiteTurn = !whiteTurn;
+    return capturedPiece;
 }
 
 void Board::castle(int afterCastleKingIdx, int beforeCastleRookIdx, int afterCastleRookIdx)
@@ -288,7 +315,7 @@ void Board::enPassant(int sqFrom, int enPassantSquare)
     bitboards[oppPawnIdx] ^= 1ULL << (enPassantSquare + pawnTakenIdxOffset);
 }
 
-void Board::promote(int from, int to, int promoPiece)
+int Board::promote(int from, int to, int promoPiece)
 {
     int ownPawnIdx = whiteTurn ? 0 : 6;
     int pieceToTakeIdx = pieceAt(to);
@@ -297,6 +324,55 @@ void Board::promote(int from, int to, int promoPiece)
     bitboards[ownPawnIdx+promoPiece] ^= 1ULL << to;
 
     if (pieceToTakeIdx != -1) bitboards[pieceToTakeIdx] ^= 1ULL << to;
+    return pieceToTakeIdx;
+}
+
+void Board::unmakeMove(const Move& move, const Undo& undo)
+{
+
+    whiteTurn = !whiteTurn;
+    canCastleShortWhite_ = undo.canCastleShortWhite;
+    canCastleLongWhite_ = undo.canCastleLongWhite;
+    canCastleShortBlack_ = undo.canCastleShortBlack;
+    canCastleLongBlack_ = undo.canCastleLongBlack;
+    epSquare = undo.epSquare;
+
+    if (move.isShortCastle()) castle(beforeCastleKingIdx, afterShortCastleRookIdx, beforeShortCastleRookIdx);
+    else if (move.isLongCastle()) castle(beforeCastleKingIdx, afterLongCastleRookIdx, beforeLongCastleRookIdx);
+    else if (move.isEnPassant()) unEnPassant(move.from(), epSquare);
+    else if (move.isPromotion()) unpromote(move.from(), move.to(), move.promotionPiece(), undo.capturedPiece);
+    else{
+        int add = whiteTurn ? 0 : 6;
+
+        bitboards[move.pieceType()+add] ^= 1ULL << move.from();
+        bitboards[move.pieceType()+add] ^= 1ULL << move.to();
+
+        if (undo.capturedPiece != -1) bitboards[undo.capturedPiece] ^= 1ULL << move.to();
+    }
+
+}
+
+void Board::unEnPassant(int from, int to)
+{
+
+    int add = whiteTurn ? 0 : 6;
+    int offset = whiteTurn ? -8 : 8;
+
+    bitboards[add] ^= 1ULL << to;
+    bitboards[add] ^= 1ULL << from;
+    bitboards[6-add] ^= 1ULL << (to+offset);
+
+}
+
+void Board::unpromote(int from, int to, int promoPieceType, int capturedPiece)
+{
+
+    int add = whiteTurn ? 0 : 6;
+
+    bitboards[promoPieceType+add] ^= 1ULL << to;
+    if (capturedPiece != -1) bitboards[capturedPiece] ^= 1ULL << to;
+    bitboards[add] ^= 1ULL << from;
+
 }
 
 int Board::pieceAt(int sq) const
@@ -305,23 +381,45 @@ int Board::pieceAt(int sq) const
     return -1;
 }
 
-void Board::updateCastlingRights(const Move& move, int pieceType)
+void Board::updateCastlingRights(const Move& move, int pieceType, int capturedPieceIdx, int to)
 {
-
-    if (pieceType == 5) { canCastleLongWhite_ = false; canCastleShortWhite_ = false; }
-    else if (pieceType == 11) { canCastleLongBlack_ = false; canCastleShortBlack_ = false; }
-    else if (pieceType == 3){
-        if (move.from() == beforeLongCastleRookIdx+kingOffset) canCastleLongWhite_ = false;
-        else if (move.from() == beforeShortCastleRookIdx) canCastleShortWhite_ = false;
+    // King moved
+    if (pieceType == 5){
+        canCastleShortWhite_ = false;
+        canCastleLongWhite_ = false;
     }
-    else if (pieceType == 9){
-        if (move.from() == (beforeLongCastleRookIdx+kingOffset)) canCastleLongBlack_ = false;
-        else if (move.from() == (beforeShortCastleRookIdx+kingOffset)) canCastleShortBlack_ = false;
+    else if (pieceType == 11){
+        canCastleShortBlack_ = false;
+        canCastleLongBlack_ = false;
+    }
+
+    // White rook moved
+    if (pieceType == 3){
+        if (move.from() == beforeShortCastleRookIdx) canCastleShortWhite_ = false;
+        else if (move.from() == beforeLongCastleRookIdx + kingOffset) canCastleLongWhite_ = false;
+    }
+
+    // Black rook moved
+    if (pieceType == 9){
+        if (move.from() == beforeShortCastleRookIdx + kingOffset) canCastleShortBlack_ = false;
+        else if (move.from() == beforeLongCastleRookIdx + kingOffset) canCastleLongBlack_ = false;
+    }
+
+    // White rook captured
+    if (capturedPieceIdx == 3){
+        if (to == 0) canCastleLongWhite_ = false;
+        else if (to == 7) canCastleShortWhite_ = false;
+    }
+
+    // Black rook captured
+    if (capturedPieceIdx == 9){
+        if (to == 56) canCastleLongBlack_ = false;
+        else if (to == 63) canCastleShortBlack_ = false;
     }
 
 }
 
-std::array<uint64_t, 12> Board::getBitboards() const { return bitboards; }
+const std::array<uint64_t, 12>& Board::getBitboards() const { return bitboards; }
 bool Board::turn() const { return whiteTurn; }
 int Board::enPassantSquare() const { return epSquare; }
 uint64_t Board::allPieces() const

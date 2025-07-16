@@ -15,6 +15,8 @@ static constexpr uint64_t whiteLongCastleEmptyMask = (1ULL << 1) | (1ULL << 2) |
 static constexpr int kingOffset = 56;
 static constexpr uint64_t firstRankMask = 0xFFULL;
 static constexpr uint64_t lastRankMask = firstRankMask << kingOffset;
+static constexpr uint64_t fileAMask = 0x0101010101010101ULL;
+static constexpr uint64_t fileHMask = 0x8080808080808080ULL;
 
 static void generateBitboardMoves(int from, int pieceType, uint64_t squaresTo, std::vector<Move>& moves)
 {
@@ -38,9 +40,9 @@ static void generatePromotionMoves(int from, uint64_t squaresTo, std::vector<Mov
 static void castlingMoves(uint64_t allPieces, bool turn, bool canCastleShort, bool canCastleLong, std::vector<Move>& moves)
 {
     int offset = turn ? 0 : kingOffset;
-    if (canCastleShort && ((~allPieces >> offset) & whiteShortCastleEmptyMask) == whiteShortCastleEmptyMask)
+    if (canCastleShort && (allPieces & (whiteShortCastleEmptyMask << offset)) == 0)
         moves.emplace_back(Move::ShortCastle());
-    if (canCastleLong && ((~allPieces >> offset) & whiteLongCastleEmptyMask) == whiteLongCastleEmptyMask)
+    if (canCastleLong && (allPieces & (whiteLongCastleEmptyMask << offset)) == 0)
         moves.emplace_back(Move::LongCastle());
 }
 
@@ -62,7 +64,7 @@ void generateMoves(const Board& board, bool turn, std::vector<Move>& allMoves)
         uint64_t movesMask = diagPawnMoves(turn, to);
 
         // can only take opp pieces
-        if (epSquare != -1 && movesMask & (1ULL << epSquare)) allMoves.emplace_back(to, epSquare, true);
+        if (epSquare != -1 && movesMask & (1ULL << epSquare)) allMoves.emplace_back(to, epSquare, 0, Move::Type::EnPassant);
         movesMask &= oppPieces;
 
         movesMask |= pushPawnMoves(turn, to, allPieces) & ~allPieces;
@@ -95,6 +97,32 @@ void generateMoves(const Board& board, bool turn, std::vector<Move>& allMoves)
         generateBitboardMoves(to, 5, kingMoves(to) & ~ownPieces, allMoves);
         castlingMoves(allPieces, turn, canCastleShort, canCastleLong, allMoves);
     }
+
+}
+
+bool isSquareAttacked(const Board& board, bool turn, int square)
+{
+
+    auto& bitboards = board.getBitboards();
+    int add = turn ? 0 : 6;
+    uint64_t sq = 1ULL << square;
+
+    uint64_t pawnAttackers = turn
+        ? ((sq & ~fileAMask) >> 7) | ((sq & ~fileHMask) >> 9)  // black pawns attacking from behind
+        : ((sq & ~fileHMask) << 7) | ((sq & ~fileAMask) << 9); // white pawns attacking from behind
+    if (pawnAttackers & bitboards[add]) return true;
+
+
+    // knights
+    if (knightMoves(square) & bitboards[add+1]) return true;
+    if (kingMoves(square) & bitboards[add+5]) return true;
+
+    uint64_t allPieces = board.allPieces();
+
+    if (bishopMoves(square, allPieces) & (bitboards[add+2] | bitboards[add+4])) return true;
+    if (rookMoves(square, allPieces)   & (bitboards[add+3] | bitboards[add+4])) return true;
+
+    return false;
 
 }
 

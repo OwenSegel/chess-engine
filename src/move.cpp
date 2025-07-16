@@ -9,7 +9,7 @@ enum Type : uint8_t {
     EnPassant = 4
 };
 
-uint32_t data_; // all move info here
+// uint32_t data_; // all move info here
 // bits 0-5 - from (0-63)
 // bits 6-11 - to (0-63)
 // bits 12-14 - piece type (0-5)
@@ -26,8 +26,8 @@ Move::Move(int from, int to, int pieceType, Move::Type type, int promo)
             | (promo << 18);
 }
 
-Move Move::ShortCastle() { return Move(-1, -1, -1, Type::ShortCastle); }
-Move Move::LongCastle()  { return Move(-1, -1, -1, Type::LongCastle); }
+Move Move::ShortCastle() { return Move(0, 0, 0, Type::ShortCastle); }
+Move Move::LongCastle()  { return Move(0, 0, 0, Type::LongCastle); }
 Move Move::EnPassant(int from, int to) { return Move(from, to, 0, Type::EnPassant); }
 
 // Getters

@@ -380,3 +380,15 @@ uint64_t rookMoves(int sq, uint64_t allPieces, uint64_t ownPieces)
     uint64_t blockers = rookOccupancyMasks[sq] & allPieces;
     return rookMoveTable[sq][(blockers * rookMagicNumbers[sq]) >> (64 - numRelevantBitsRook[sq])] & ~ownPieces;
 }
+
+uint64_t bishopMoves(int sq, uint64_t allPieces)
+{
+    uint64_t blockers = bishopOccupancyMasks[sq] & allPieces;
+    return bishopMoveTable[sq][(blockers * bishopMagicNumbers[sq]) >> (64 - numRelevantBitsBishop[sq])];
+}
+
+uint64_t rookMoves(int sq, uint64_t allPieces)
+{
+    uint64_t blockers = rookOccupancyMasks[sq] & allPieces;
+    return rookMoveTable[sq][(blockers * rookMagicNumbers[sq]) >> (64 - numRelevantBitsRook[sq])];
+}
