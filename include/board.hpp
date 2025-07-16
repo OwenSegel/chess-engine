@@ -27,7 +27,6 @@ class Board
         Board(const Board& other);
         Board(std::string fen);
         int pieceToBitboardIdx(char c);
-        bool operator==(const Board& other) const;
         void legalMoves(std::vector<Move>& moves);
         void checkLegalMoves(std::vector<Move>& moves);
         bool checkCastleLegality(bool isShortCastle) const;
@@ -37,7 +36,7 @@ class Board
         bool isInsufficientMaterial() const;
         bool isGameOver();
         int findKing(bool whiteKing) const;
-        Undo createUndo();
+        void createUndo(Undo& undo);
         int makeMove(const Move& move);
         void castle(int afterCastleKingIdx, int beforeCastleRookIdx, int afterCastleRookIdx);
         void enPassant(int sqFrom, int enPassantSquare);

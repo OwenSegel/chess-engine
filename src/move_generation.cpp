@@ -15,25 +15,22 @@ static constexpr uint64_t whiteLongCastleEmptyMask = (1ULL << 1) | (1ULL << 2) |
 static constexpr int kingOffset = 56;
 static constexpr uint64_t firstRankMask = 0xFFULL;
 static constexpr uint64_t lastRankMask = firstRankMask << kingOffset;
+static constexpr uint64_t promotionRankMask = firstRankMask | lastRankMask;
 static constexpr uint64_t fileAMask = 0x0101010101010101ULL;
 static constexpr uint64_t fileHMask = 0x8080808080808080ULL;
 
 static void generateBitboardMoves(int from, int pieceType, uint64_t squaresTo, std::vector<Move>& moves)
 {
-    while (squaresTo){
-        int to = __builtin_ctzll(squaresTo); // index of least significant bit
-        squaresTo &= squaresTo - 1;          // clear least significant bit
-        moves.emplace_back(from, to, pieceType);
-    }
+    FOR_EACH_BIT(squaresTo, to) moves.emplace_back(from, to, pieceType);
 }
 
 static void generatePromotionMoves(int from, uint64_t squaresTo, std::vector<Move>& moves)
 {
-    while (squaresTo){
-        int to = __builtin_ctzll(squaresTo); // index of least significant bit
-        squaresTo &= squaresTo - 1;          // clear least significant bit
-        for (int promoPiece = 1; promoPiece < 5; promoPiece++)
-            moves.emplace_back(from, to, 0, Move::Type::Promotion, promoPiece);
+    FOR_EACH_BIT(squaresTo, to){
+        moves.emplace_back(from, to, 0, Move::Type::Promotion, 1);
+        moves.emplace_back(from, to, 0, Move::Type::Promotion, 2);
+        moves.emplace_back(from, to, 0, Move::Type::Promotion, 3);
+        moves.emplace_back(from, to, 0, Move::Type::Promotion, 4);
     }
 }
 
@@ -49,7 +46,7 @@ static void castlingMoves(uint64_t allPieces, bool turn, bool canCastleShort, bo
 void generateMoves(const Board& board, bool turn, std::vector<Move>& allMoves)
 {
 
-    std::array<uint64_t, 12> bitboards = board.getBitboards();
+    auto& bitboards = board.getBitboards();
     uint64_t oppPieces = board.oppPieces();
     uint64_t ownPieces = board.ownPieces();
     uint64_t allPieces = ownPieces | oppPieces;
@@ -69,7 +66,7 @@ void generateMoves(const Board& board, bool turn, std::vector<Move>& allMoves)
 
         movesMask |= pushPawnMoves(turn, to, allPieces) & ~allPieces;
 
-        uint64_t promoMoves = movesMask & (firstRankMask | lastRankMask);
+        uint64_t promoMoves = movesMask & promotionRankMask;
         generatePromotionMoves(to, promoMoves, allMoves);
 
         // remove promo moves from all moves
@@ -107,13 +104,12 @@ bool isSquareAttacked(const Board& board, bool turn, int square)
     int add = turn ? 0 : 6;
     uint64_t sq = 1ULL << square;
 
+    
     uint64_t pawnAttackers = turn
-        ? ((sq & ~fileAMask) >> 7) | ((sq & ~fileHMask) >> 9)  // black pawns attacking from behind
-        : ((sq & ~fileHMask) << 7) | ((sq & ~fileAMask) << 9); // white pawns attacking from behind
+        ? ((sq & ~fileAMask) >> 9) | ((sq & ~fileHMask) >> 7)
+        : ((sq & ~fileAMask) << 7) | ((sq & ~fileHMask) << 9);
     if (pawnAttackers & bitboards[add]) return true;
 
-
-    // knights
     if (knightMoves(square) & bitboards[add+1]) return true;
     if (kingMoves(square) & bitboards[add+5]) return true;
 
@@ -128,7 +124,7 @@ bool isSquareAttacked(const Board& board, bool turn, int square)
 
 uint64_t generateAttackingMask(const Board& board, bool turn)
 {
-    std::array<uint64_t, 12> bitboards = board.getBitboards();
+    auto& bitboards = board.getBitboards();
     uint64_t oppPieces = board.oppPieces();
     uint64_t ownPieces = board.ownPieces();
     uint64_t allPieces = ownPieces | oppPieces;

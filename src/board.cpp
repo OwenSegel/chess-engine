@@ -151,7 +151,6 @@ void Board::checkLegalMoves(std::vector<Move>& moves)
 
         int kingSq = findKing(!whiteTurn);
         bool kingAttacked = isSquareAttacked(*this, whiteTurn, kingSq);
-        // bool kingAttacked = inCheck();
 
         unmakeMove(move, undo);
         return kingAttacked;
@@ -163,9 +162,9 @@ void Board::checkLegalMoves(std::vector<Move>& moves)
 bool Board::checkCastleLegality(bool isShortCastle) const
 {
     int offset = whiteTurn ? 0 : kingOffset;
-    uint64_t attackers = generateAttackingMask(*this, !whiteTurn);
     uint64_t castlingPath = (isShortCastle ? shortCastleUnattackedMask : longCastleUnattackedMask) << offset;
-    return (attackers & castlingPath) == 0;
+    FOR_EACH_BIT(castlingPath, sq) if (isSquareAttacked(*this, !whiteTurn, sq)) return false;
+    return true;
 }
 
 bool Board::inCheck() const
@@ -240,15 +239,13 @@ int Board::findKing(bool whiteKing) const
     return kingBB ? __builtin_ctzll(kingBB) : -1;
 }
 
-Undo Board::createUndo()
+void Board::createUndo(Undo& undo)
 {
-    Undo undo;
     undo.epSquare = epSquare;
     undo.canCastleShortWhite = canCastleShortWhite_;
     undo.canCastleLongWhite  = canCastleLongWhite_;
     undo.canCastleShortBlack = canCastleShortBlack_;
     undo.canCastleLongBlack  = canCastleLongBlack_;
-    return undo;
 }
 
 // returns index of captured piece
@@ -301,6 +298,8 @@ void Board::castle(int afterCastleKingIdx, int beforeCastleRookIdx, int afterCas
 
     bitboards[bbIdx+3] ^= 1ULL << (beforeCastleRookIdx + addIdx);
     bitboards[bbIdx+3] ^= 1ULL << (afterCastleRookIdx + addIdx);
+    if (whiteTurn){ canCastleShortWhite_ = false; canCastleLongWhite_ = false; }
+    else{ canCastleShortBlack_ = false; canCastleLongBlack_ = false; }
 }
 
 void Board::enPassant(int sqFrom, int enPassantSquare)
@@ -323,7 +322,18 @@ int Board::promote(int from, int to, int promoPiece)
     bitboards[ownPawnIdx] ^= 1ULL << from;
     bitboards[ownPawnIdx+promoPiece] ^= 1ULL << to;
 
-    if (pieceToTakeIdx != -1) bitboards[pieceToTakeIdx] ^= 1ULL << to;
+    if (pieceToTakeIdx != -1){
+        bitboards[pieceToTakeIdx] ^= 1ULL << to;
+        if (pieceToTakeIdx == 3){
+            if (to == 0) canCastleLongWhite_ = false;
+            else if (to == 7) canCastleShortWhite_ = false;
+        }
+    
+        if (pieceToTakeIdx == 9){
+            if (to == 56) canCastleLongBlack_ = false;
+            else if (to == 63) canCastleShortBlack_ = false;
+        }
+    }
     return pieceToTakeIdx;
 }
 

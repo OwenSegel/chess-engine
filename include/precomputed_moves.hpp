@@ -8,6 +8,7 @@ static std::array<uint64_t, 64> generateKnightMoves();
 static uint64_t generateKnightMovesAtSquare(int sq);
 static std::array<uint64_t, 64> generateKingMoves();
 static uint64_t generateKingMovesAtSquare(int sq);
+void precomputeMoves();
 uint64_t diagPawnMoves(bool whiteTurn, int sq);
 uint64_t pushPawnMoves(bool whiteTurn, int sq, uint64_t allPieces);
 uint64_t knightMoves(int sq);

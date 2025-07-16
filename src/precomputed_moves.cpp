@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <algorithm>
 #include "precomputed_moves.hpp"
+#include "magic_bitboards.hpp"
 
 static constexpr std::array<int, 8> knightMoveOffsets = { -17, -15, -10, -6, 6, 10, 15, 17 };
 static constexpr std::array<int, 8> kingMoveOffsets = { -9, -8, -7, -1, 1, 7, 8, 9 };
@@ -107,6 +108,15 @@ uint64_t pushPawnMoves(bool whiteTurn, int sq, uint64_t allPieces)
         if (rank == startingRank && (~allPieces & (1ULL << (sq+2*offset)))) moves |= 1ULL << (sq+2*offset);
     }
     return moves;
+}
+
+void precomputeMoves()
+{
+    initMagicBitboards();
+    whiteDiagonalPawnMoveTable = generateDiagonalPawnMoves(true);
+    blackDiagonalPawnMoveTable = generateDiagonalPawnMoves(false);
+    knightMoveTable = generateKnightMoves();
+    kingMoveTable = generateKingMoves();
 }
 
 uint64_t knightMoves(int sq)
