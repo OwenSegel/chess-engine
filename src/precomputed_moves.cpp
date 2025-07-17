@@ -1,8 +1,8 @@
+#include "precomputed_moves.hpp"
+#include "magic_bitboards.hpp"
 #include <array>
 #include <cstdint>
 #include <algorithm>
-#include "precomputed_moves.hpp"
-#include "magic_bitboards.hpp"
 
 static constexpr std::array<int, 8> knightMoveOffsets = { -17, -15, -10, -6, 6, 10, 15, 17 };
 static constexpr std::array<int, 8> kingMoveOffsets = { -9, -8, -7, -1, 1, 7, 8, 9 };

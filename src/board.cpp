@@ -6,10 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <vector>
-#include <iostream>
-#include <string>
 #include <sstream>
-#include <cctype>
 
 static constexpr int rows = 8;
 static constexpr int cols = 8;
@@ -56,18 +53,14 @@ Board::Board()
     canCastleLongBlack_ = true;
 
     whiteTurn = true;
+    initPieceAtSquare();
 
 }
 
-Board::Board(const Board& other)
+void Board::initPieceAtSquare()
 {
-    for (int i = 0; i < 12; i++) bitboards[i] = other.bitboards[i];
-    epSquare = other.epSquare;
-    canCastleShortWhite_ = other.canCastleShortWhite_;
-    canCastleLongWhite_ = other.canCastleLongWhite_;
-    canCastleShortBlack_ = other.canCastleShortBlack_;
-    canCastleLongBlack_ = other.canCastleLongBlack_;
-    whiteTurn = other.whiteTurn;
+    pieceAtSquare.fill(-1);
+    for (int i = 0; i < 64; i++) for (int x = 0; x < 12; x++) if (bitboards[x] & (1ULL << i)) pieceAtSquare[i] = x;
 }
 
 Board::Board(std::string fen)
@@ -105,6 +98,7 @@ Board::Board(std::string fen)
     } else {
         epSquare = -1;
     }
+    initPieceAtSquare();
 }
 
 int Board::pieceToBitboardIdx(char c)
@@ -257,25 +251,22 @@ int Board::makeMove(const Move& move)
     int capturedPiece = -1;
 
     switch (move.type()){
-        case Move::Type::ShortCastle:
-            castle(afterShortCastleKingIdx, beforeShortCastleRookIdx, afterShortCastleRookIdx); break;
-        case Move::Type::LongCastle:
-            castle(afterLongCastleKingIdx, beforeLongCastleRookIdx, afterLongCastleRookIdx); break;
+        case Move::Type::ShortCastle: castle(afterShortCastleKingIdx, beforeShortCastleRookIdx, afterShortCastleRookIdx); break;
+        case Move::Type::LongCastle: castle(afterLongCastleKingIdx, beforeLongCastleRookIdx, afterLongCastleRookIdx); break;
         case Move::Type::EnPassant:
             capturedPiece = whiteTurn ? 6 : 0;
             enPassant(move.from(), savedEPsquare);
             break;
-        case Move::Type::Promotion:
-            capturedPiece = promote(move.from(), move.to(), move.promotionPiece());
-            break;
-        case Move::Type::Normal:{
+        case Move::Type::Promotion: capturedPiece = promote(move.from(), move.to(), move.promotionPiece()); break;
+        case Move::Type::Normal: {
 
             int thisPieceIdx = move.pieceType() + (whiteTurn ? 0 : 6);
-            // int thisPieceIdx = pieceAt(move.from());
-            int pieceToTakeIdx = pieceAt(move.to());
+            int pieceToTakeIdx = pieceAt(move.to());//, whiteTurn ? 6 : 0, whiteTurn ? 12 : 6);
 
             bitboards[thisPieceIdx] ^= 1ULL << move.from();
             bitboards[thisPieceIdx] ^= 1ULL << move.to();
+            pieceAtSquare[move.from()] = -1;
+            pieceAtSquare[move.to()] = thisPieceIdx;
 
             if (pieceToTakeIdx != -1) { capturedPiece = pieceToTakeIdx; bitboards[pieceToTakeIdx] ^= 1ULL << move.to(); }
             updateCastlingRights(move, thisPieceIdx, pieceToTakeIdx, move.to());
@@ -294,10 +285,16 @@ void Board::castle(int afterCastleKingIdx, int beforeCastleRookIdx, int afterCas
 {
     int addIdx = whiteTurn ? 0 : 56;
     int bbIdx = whiteTurn ? 0 : 6;
+
     bitboards[bbIdx+5] = 1ULL << (afterCastleKingIdx + addIdx);
+    pieceAtSquare[findKing(whiteTurn)] = -1;
+    pieceAtSquare[afterCastleKingIdx + addIdx] = bbIdx+5;
 
     bitboards[bbIdx+3] ^= 1ULL << (beforeCastleRookIdx + addIdx);
     bitboards[bbIdx+3] ^= 1ULL << (afterCastleRookIdx + addIdx);
+    pieceAtSquare[beforeCastleRookIdx + addIdx] = 0;
+    pieceAtSquare[afterCastleRookIdx + addIdx] = bbIdx+3;
+
     if (whiteTurn){ canCastleShortWhite_ = false; canCastleLongWhite_ = false; }
     else{ canCastleShortBlack_ = false; canCastleLongBlack_ = false; }
 }
@@ -305,13 +302,16 @@ void Board::castle(int afterCastleKingIdx, int beforeCastleRookIdx, int afterCas
 void Board::enPassant(int sqFrom, int enPassantSquare)
 {
     int ownPawnIdx = whiteTurn ? 0 : 6;
-    int oppPawnIdx = whiteTurn ? 6 : 0;
+    int oppPawnIdx = 6-ownPawnIdx;
     int pawnTakenIdxOffset = whiteTurn ? -8 : 8;
 
     bitboards[ownPawnIdx] ^= 1ULL << sqFrom;
     bitboards[ownPawnIdx] ^= 1ULL << enPassantSquare;
+    pieceAtSquare[sqFrom] = -1;
+    pieceAtSquare[enPassantSquare] = ownPawnIdx;
 
     bitboards[oppPawnIdx] ^= 1ULL << (enPassantSquare + pawnTakenIdxOffset);
+    pieceAtSquare[enPassantSquare + pawnTakenIdxOffset] = -1;
 }
 
 int Board::promote(int from, int to, int promoPiece)
@@ -321,15 +321,17 @@ int Board::promote(int from, int to, int promoPiece)
 
     bitboards[ownPawnIdx] ^= 1ULL << from;
     bitboards[ownPawnIdx+promoPiece] ^= 1ULL << to;
+    pieceAtSquare[from] = -1;
+    pieceAtSquare[to] = ownPawnIdx+promoPiece;
 
     if (pieceToTakeIdx != -1){
         bitboards[pieceToTakeIdx] ^= 1ULL << to;
+
         if (pieceToTakeIdx == 3){
             if (to == 0) canCastleLongWhite_ = false;
             else if (to == 7) canCastleShortWhite_ = false;
         }
-    
-        if (pieceToTakeIdx == 9){
+        else if (pieceToTakeIdx == 9){
             if (to == 56) canCastleLongBlack_ = false;
             else if (to == 63) canCastleShortBlack_ = false;
         }
@@ -347,17 +349,22 @@ void Board::unmakeMove(const Move& move, const Undo& undo)
     canCastleLongBlack_ = undo.canCastleLongBlack;
     epSquare = undo.epSquare;
 
-    if (move.isShortCastle()) castle(beforeCastleKingIdx, afterShortCastleRookIdx, beforeShortCastleRookIdx);
-    else if (move.isLongCastle()) castle(beforeCastleKingIdx, afterLongCastleRookIdx, beforeLongCastleRookIdx);
-    else if (move.isEnPassant()) unEnPassant(move.from(), epSquare);
-    else if (move.isPromotion()) unpromote(move.from(), move.to(), move.promotionPiece(), undo.capturedPiece);
-    else{
-        int add = whiteTurn ? 0 : 6;
+    switch (move.type()){
+        case Move::Type::ShortCastle: castle(beforeCastleKingIdx, afterShortCastleRookIdx, beforeShortCastleRookIdx); break;
+        case Move::Type::LongCastle: castle(beforeCastleKingIdx, afterLongCastleRookIdx, beforeLongCastleRookIdx); break;
+        case Move::Type::EnPassant: unEnPassant(move.from(), epSquare); break;
+        case Move::Type::Promotion: unpromote(move.from(), move.to(), move.promotionPiece(), undo.capturedPiece); break;
+        case Move::Type::Normal:{
+            int add = whiteTurn ? 0 : 6;
+            int pieceType = move.pieceType()+add;
 
-        bitboards[move.pieceType()+add] ^= 1ULL << move.from();
-        bitboards[move.pieceType()+add] ^= 1ULL << move.to();
+            bitboards[pieceType] ^= 1ULL << move.from();
+            bitboards[pieceType] ^= 1ULL << move.to();
+            pieceAtSquare[move.from()] = pieceType;
+            pieceAtSquare[move.to()] = undo.capturedPiece;
 
-        if (undo.capturedPiece != -1) bitboards[undo.capturedPiece] ^= 1ULL << move.to();
+            if (undo.capturedPiece != -1) bitboards[undo.capturedPiece] ^= 1ULL << move.to();
+        }
     }
 
 }
@@ -370,7 +377,11 @@ void Board::unEnPassant(int from, int to)
 
     bitboards[add] ^= 1ULL << to;
     bitboards[add] ^= 1ULL << from;
+    pieceAtSquare[from] = add;
+    pieceAtSquare[to] = -1;
+
     bitboards[6-add] ^= 1ULL << (to+offset);
+    pieceAtSquare[to+offset] = 6-add;
 
 }
 
@@ -380,15 +391,17 @@ void Board::unpromote(int from, int to, int promoPieceType, int capturedPiece)
     int add = whiteTurn ? 0 : 6;
 
     bitboards[promoPieceType+add] ^= 1ULL << to;
+    pieceAtSquare[to] = capturedPiece;
     if (capturedPiece != -1) bitboards[capturedPiece] ^= 1ULL << to;
+
     bitboards[add] ^= 1ULL << from;
+    pieceAtSquare[from] = add;
 
 }
 
 int Board::pieceAt(int sq) const
 {
-    for (int i = 0; i < 12; i++) if (bitboards[i] & (1ULL << sq)) return i;
-    return -1;
+    return pieceAtSquare[sq];
 }
 
 void Board::updateCastlingRights(const Move& move, int pieceType, int capturedPieceIdx, int to)
@@ -404,13 +417,12 @@ void Board::updateCastlingRights(const Move& move, int pieceType, int capturedPi
     }
 
     // White rook moved
-    if (pieceType == 3){
+    else if (pieceType == 3){
         if (move.from() == beforeShortCastleRookIdx) canCastleShortWhite_ = false;
         else if (move.from() == beforeLongCastleRookIdx + kingOffset) canCastleLongWhite_ = false;
     }
-
     // Black rook moved
-    if (pieceType == 9){
+    else if (pieceType == 9){
         if (move.from() == beforeShortCastleRookIdx + kingOffset) canCastleShortBlack_ = false;
         else if (move.from() == beforeLongCastleRookIdx + kingOffset) canCastleLongBlack_ = false;
     }
@@ -422,7 +434,7 @@ void Board::updateCastlingRights(const Move& move, int pieceType, int capturedPi
     }
 
     // Black rook captured
-    if (capturedPieceIdx == 9){
+    else if (capturedPieceIdx == 9){
         if (to == 56) canCastleLongBlack_ = false;
         else if (to == 63) canCastleShortBlack_ = false;
     }
@@ -433,24 +445,22 @@ const std::array<uint64_t, 12>& Board::getBitboards() const { return bitboards; 
 bool Board::turn() const { return whiteTurn; }
 int Board::enPassantSquare() const { return epSquare; }
 uint64_t Board::allPieces() const
-{ 
-    uint64_t allPieces = 0ULL;
-    for (int i = 0; i < 12; i++) { allPieces |= bitboards[i]; }
-    return allPieces;
+{
+    return bitboards[0] | bitboards[1] | bitboards[2] | bitboards[3] |
+           bitboards[4] | bitboards[5] | bitboards[6] | bitboards[7] |
+           bitboards[8] | bitboards[9] | bitboards[10] | bitboards[11];
 }
 uint64_t Board::oppPieces() const
 {
     int add = whiteTurn ? 6 : 0;
-    uint64_t oppPieces = 0ULL;
-    for (int i = 0; i < 6; i++) { oppPieces |= bitboards[i+add]; }
-    return oppPieces;
+    return bitboards[add+0] | bitboards[add+1] | bitboards[add+2] |
+           bitboards[add+3] | bitboards[add+4] | bitboards[add+5];
 }
 uint64_t Board::ownPieces() const
 {
     int add = whiteTurn ? 0 : 6;
-    uint64_t ownPieces = 0ULL;
-    for (int i = 0; i < 6; i++) { ownPieces |= bitboards[i+add]; }
-    return ownPieces;
+    return bitboards[add+0] | bitboards[add+1] | bitboards[add+2] |
+           bitboards[add+3] | bitboards[add+4] | bitboards[add+5];
 }
 bool Board::canCastleShortWhite() const { return canCastleShortWhite_; }
 bool Board::canCastleLongWhite() const { return canCastleLongWhite_; }

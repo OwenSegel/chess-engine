@@ -3,18 +3,18 @@
 #include "move.hpp"
 #include "move_generation.hpp"
 #include "undo.hpp"
+#include "interface_helper.hpp"
 #include <array>
 #include <cstdint>
 #include <vector>
-#include <string>
 #include <sstream>
-#include <cctype>
 
 class Board
 {
 
     private:
         std::array<uint64_t, 12> bitboards;
+        std::array<int, 64> pieceAtSquare;
         int epSquare;
         bool canCastleShortWhite_;
         bool canCastleLongWhite_;
@@ -24,7 +24,7 @@ class Board
 
     public:
         Board();
-        Board(const Board& other);
+        void initPieceAtSquare();
         Board(std::string fen);
         int pieceToBitboardIdx(char c);
         void legalMoves(std::vector<Move>& moves);

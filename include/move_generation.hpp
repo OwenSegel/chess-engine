@@ -1,7 +1,9 @@
 #pragma once
 
+#include "board.hpp"
 #include "move.hpp"
 #include "magic_bitboards.hpp"
+#include "precomputed_moves.hpp"
 #include <vector>
 #include <cstdint>
 
@@ -13,4 +15,3 @@ class Board;  // forward declaration
 
 bool isSquareAttacked(const Board& board, bool turn, int square);
 void generateMoves(const Board& board, bool turn, std::vector<Move>& allMoves);
-uint64_t generateAttackingMask(const Board& board, bool turn);

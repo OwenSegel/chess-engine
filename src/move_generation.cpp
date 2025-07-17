@@ -3,10 +3,8 @@
 #include "magic_bitboards.hpp"
 #include "move_generation.hpp"
 #include "precomputed_moves.hpp"
-#include "interface_helper.hpp"
 #include <vector>
 #include <cstdint>
-#include <iostream>
 
 
 // Squares that must be empty for castling (white)
@@ -104,12 +102,6 @@ bool isSquareAttacked(const Board& board, bool turn, int square)
     int add = turn ? 0 : 6;
     uint64_t sq = 1ULL << square;
 
-    
-    uint64_t pawnAttackers = turn
-        ? ((sq & ~fileAMask) >> 9) | ((sq & ~fileHMask) >> 7)
-        : ((sq & ~fileAMask) << 7) | ((sq & ~fileHMask) << 9);
-    if (pawnAttackers & bitboards[add]) return true;
-
     if (knightMoves(square) & bitboards[add+1]) return true;
     if (kingMoves(square) & bitboards[add+5]) return true;
 
@@ -118,32 +110,11 @@ bool isSquareAttacked(const Board& board, bool turn, int square)
     if (bishopMoves(square, allPieces) & (bitboards[add+2] | bitboards[add+4])) return true;
     if (rookMoves(square, allPieces)   & (bitboards[add+3] | bitboards[add+4])) return true;
 
+    uint64_t pawnAttackers = turn
+        ? ((sq & ~fileAMask) >> 9) | ((sq & ~fileHMask) >> 7)
+        : ((sq & ~fileAMask) << 7) | ((sq & ~fileHMask) << 9);
+    if (pawnAttackers & bitboards[add]) return true;
+
     return false;
 
-}
-
-uint64_t generateAttackingMask(const Board& board, bool turn)
-{
-    auto& bitboards = board.getBitboards();
-    uint64_t oppPieces = board.oppPieces();
-    uint64_t ownPieces = board.ownPieces();
-    uint64_t allPieces = ownPieces | oppPieces;
-    int add = turn ? 0 : 6;
-
-    uint64_t moves = 0ULL;
-
-    // pawns
-    FOR_EACH_BIT(bitboards[add], to) moves |= diagPawnMoves(turn, to);
-    // knights
-    FOR_EACH_BIT(bitboards[add+1], to) moves |= knightMoves(to) & ~ownPieces;
-    // Bishops
-    FOR_EACH_BIT(bitboards[add+2], to) moves |= bishopMoves(to, allPieces, ownPieces);
-    // Rooks
-    FOR_EACH_BIT(bitboards[add+3], to) moves |= rookMoves(to, allPieces, ownPieces);
-    // Queen
-    FOR_EACH_BIT(bitboards[add+4], to) moves |= bishopMoves(to, allPieces, ownPieces) | rookMoves(to, allPieces, ownPieces);
-    // king
-    FOR_EACH_BIT(bitboards[add+5], to) moves |= kingMoves(to) & ~ownPieces;
-
-    return moves;
 }

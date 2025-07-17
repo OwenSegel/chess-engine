@@ -1,3 +1,4 @@
+#include "magic_bitboards.hpp"
 #include <array>
 #include <cstdint>
 #include <algorithm>
