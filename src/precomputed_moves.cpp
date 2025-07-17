@@ -7,10 +7,10 @@
 static constexpr std::array<int, 8> knightMoveOffsets = { -17, -15, -10, -6, 6, 10, 15, 17 };
 static constexpr std::array<int, 8> kingMoveOffsets = { -9, -8, -7, -1, 1, 7, 8, 9 };
 
-static std::array<uint64_t, 64> whiteDiagonalPawnMoveTable = generateDiagonalPawnMoves(true);
-static std::array<uint64_t, 64> blackDiagonalPawnMoveTable = generateDiagonalPawnMoves(false);
-static std::array<uint64_t, 64> knightMoveTable = generateKnightMoves();
-static std::array<uint64_t, 64> kingMoveTable = generateKingMoves();
+static std::array<uint64_t, 64> whiteDiagonalPawnMoveTable;
+static std::array<uint64_t, 64> blackDiagonalPawnMoveTable;
+static std::array<uint64_t, 64> knightMoveTable;
+static std::array<uint64_t, 64> kingMoveTable;
 
 std::array<uint64_t, 64> generateDiagonalPawnMoves(bool isWhite)
 {
@@ -100,7 +100,7 @@ uint64_t pushPawnMoves(bool whiteTurn, int sq, uint64_t allPieces)
 {
     uint64_t moves = 0ULL;
     int offset = whiteTurn ? 8 : -8;
-    int rank = sq / 8;
+    int rank = sq >> 3;
     int startingRank = whiteTurn ? 1: 6;
 
     if (~allPieces & (1ULL << (sq + offset))){
