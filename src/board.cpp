@@ -261,7 +261,7 @@ int Board::makeMove(const Move& move)
         case Move::Type::Normal: {
 
             int thisPieceIdx = move.pieceType() + (whiteTurn ? 0 : 6);
-            int pieceToTakeIdx = pieceAt(move.to());//, whiteTurn ? 6 : 0, whiteTurn ? 12 : 6);
+            int pieceToTakeIdx = pieceAtSquare[move.to()];
 
             bitboards[thisPieceIdx] ^= 1ULL << move.from();
             bitboards[thisPieceIdx] ^= 1ULL << move.to();
@@ -286,17 +286,18 @@ void Board::castle(int afterCastleKingIdx, int beforeCastleRookIdx, int afterCas
     int addIdx = whiteTurn ? 0 : 56;
     int bbIdx = whiteTurn ? 0 : 6;
 
-    bitboards[bbIdx+5] = 1ULL << (afterCastleKingIdx + addIdx);
-    pieceAtSquare[findKing(whiteTurn)] = -1;
+    bitboards[bbIdx+5] ^= 1ULL << (beforeCastleKingIdx + addIdx);
+    bitboards[bbIdx+5] ^= 1ULL << (afterCastleKingIdx + addIdx);
+    pieceAtSquare[beforeCastleKingIdx + addIdx] = -1;
     pieceAtSquare[afterCastleKingIdx + addIdx] = bbIdx+5;
 
     bitboards[bbIdx+3] ^= 1ULL << (beforeCastleRookIdx + addIdx);
     bitboards[bbIdx+3] ^= 1ULL << (afterCastleRookIdx + addIdx);
-    pieceAtSquare[beforeCastleRookIdx + addIdx] = 0;
+    pieceAtSquare[beforeCastleRookIdx + addIdx] = -1;
     pieceAtSquare[afterCastleRookIdx + addIdx] = bbIdx+3;
 
-    if (whiteTurn){ canCastleShortWhite_ = false; canCastleLongWhite_ = false; }
-    else{ canCastleShortBlack_ = false; canCastleLongBlack_ = false; }
+    if (whiteTurn) { canCastleShortWhite_ = false; canCastleLongWhite_ = false; }
+    else { canCastleShortBlack_ = false; canCastleLongBlack_ = false; }
 }
 
 void Board::enPassant(int sqFrom, int enPassantSquare)
@@ -350,8 +351,10 @@ void Board::unmakeMove(const Move& move, const Undo& undo)
     epSquare = undo.epSquare;
 
     switch (move.type()){
-        case Move::Type::ShortCastle: castle(beforeCastleKingIdx, afterShortCastleRookIdx, beforeShortCastleRookIdx); break;
-        case Move::Type::LongCastle: castle(beforeCastleKingIdx, afterLongCastleRookIdx, beforeLongCastleRookIdx); break;
+        case Move::Type::ShortCastle:
+            uncastle(afterShortCastleKingIdx, beforeCastleKingIdx, afterShortCastleRookIdx, beforeShortCastleRookIdx); break;
+        case Move::Type::LongCastle:
+            uncastle(afterLongCastleKingIdx, beforeCastleKingIdx, afterLongCastleRookIdx, beforeLongCastleRookIdx); break;
         case Move::Type::EnPassant: unEnPassant(move.from(), epSquare); break;
         case Move::Type::Promotion: unpromote(move.from(), move.to(), move.promotionPiece(), undo.capturedPiece); break;
         case Move::Type::Normal:{
@@ -367,6 +370,22 @@ void Board::unmakeMove(const Move& move, const Undo& undo)
         }
     }
 
+}
+
+void Board::uncastle(int kingFrom, int kingTo, int rookFrom, int rookTo)
+{
+    int addIdx = whiteTurn ? 0 : 56;
+    int bbIdx = whiteTurn ? 0 : 6;
+
+    bitboards[bbIdx+5] ^= 1ULL << (kingFrom + addIdx);
+    bitboards[bbIdx+5] ^= 1ULL << (kingTo + addIdx);
+    pieceAtSquare[kingFrom + addIdx] = -1;
+    pieceAtSquare[kingTo + addIdx] = bbIdx+5;
+
+    bitboards[bbIdx+3] ^= 1ULL << (rookFrom + addIdx);
+    bitboards[bbIdx+3] ^= 1ULL << (rookTo + addIdx);
+    pieceAtSquare[rookFrom + addIdx] = -1;
+    pieceAtSquare[rookTo + addIdx] = bbIdx+3;
 }
 
 void Board::unEnPassant(int from, int to)
@@ -419,7 +438,7 @@ void Board::updateCastlingRights(const Move& move, int pieceType, int capturedPi
     // White rook moved
     else if (pieceType == 3){
         if (move.from() == beforeShortCastleRookIdx) canCastleShortWhite_ = false;
-        else if (move.from() == beforeLongCastleRookIdx + kingOffset) canCastleLongWhite_ = false;
+        else if (move.from() == beforeLongCastleRookIdx) canCastleLongWhite_ = false;
     }
     // Black rook moved
     else if (pieceType == 9){

@@ -42,6 +42,7 @@ class Board
         void enPassant(int sqFrom, int enPassantSquare);
         int promote(int from, int to, int promoPiece);
         void unmakeMove(const Move& move, const Undo& undo);
+        void uncastle(int kingFrom, int kingTo, int rookFrom, int rookTo);
         void unEnPassant(int from, int to);
         void unpromote(int from, int to, int promoPieceType, int capturedPiece);
         int pieceAt(int sq) const;

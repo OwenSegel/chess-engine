@@ -103,7 +103,6 @@ bool isSquareAttacked(const Board& board, bool turn, int square)
     uint64_t sq = 1ULL << square;
 
     if (knightMoves(square) & bitboards[add+1]) return true;
-    if (kingMoves(square) & bitboards[add+5]) return true;
 
     uint64_t allPieces = board.allPieces();
 
@@ -114,6 +113,7 @@ bool isSquareAttacked(const Board& board, bool turn, int square)
         ? ((sq & ~fileAMask) >> 9) | ((sq & ~fileHMask) >> 7)
         : ((sq & ~fileAMask) << 7) | ((sq & ~fileHMask) << 9);
     if (pawnAttackers & bitboards[add]) return true;
+    if (kingMoves(square) & bitboards[add+5]) return true;
 
     return false;
 
