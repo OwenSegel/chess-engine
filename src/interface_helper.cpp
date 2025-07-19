@@ -57,11 +57,11 @@ void printBitboard(uint64_t bitboard)
 
 }
 
-void printMove(const Move& move, int pieceIdx, bool isCapture)
+void printMove(const Move& move, bool isCapture)
 {
     if (move.isShortCastle()) std::cout << "O-O";
     else if (move.isLongCastle()) std::cout << "O-O-O";
-    else std::cout << unicodePieces[pieceIdx] << (isCapture ? "x" : "") << fileLetters[move.to()%8] << move.to()/8+1;
+    else std::cout << unicodePieces[move.pieceType()] << (isCapture ? "x" : "") << fileLetters[move.to()%8] << move.to()/8+1;
     if (move.isPromotion()) std::cout << "=" + unicodePieces[move.promotionPiece()];
 }
 
@@ -70,7 +70,7 @@ void printMoveList(const std::vector<Move>& moves, Board& board)
     std::cout << moves.size() << " Moves:\n";
     for (int i = 0; i < moves.size(); i++){
         std::cout << (i+1) << ": ";
-        printMove(moves[i], board.pieceAt(moves[i].from()), moves[i].isEnPassant() || board.pieceAt(moves[i].to()) != -1);
+        printMove(moves[i], moves[i].isEnPassant() || board.pieceAt(moves[i].to()) != -1);
         std::cout << "\n";
     }
 }
@@ -82,7 +82,7 @@ void printUpdate(const Move& move, const Board& board)
 
     std::cout << (!board.turn() ? "White's Move: " : "Black's Move: ");
     // no way to know if was a capture (if undo implemented then you can)
-    printMove(move, board.pieceAt(move.to()), false);
+    printMove(move, false);
     std::cout << "\n";
     printBoard(board.getBitboards());
 
