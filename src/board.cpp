@@ -161,26 +161,26 @@ bool Board::checkCastleLegality(bool isShortCastle) const
     return true;
 }
 
-bool Board::inCheck() const
+bool Board::inCheck(bool turn) const
 {
-    int kingSq = findKing(!whiteTurn);
-    return isSquareAttacked(*this, whiteTurn, kingSq);
+    int kingSq = findKing(turn);
+    return isSquareAttacked(*this, !turn, kingSq);
 }
 
-bool Board::inMate()
+bool Board::inMate(bool turn)
 {
     std::vector<Move> moves;
     moves.reserve(40);
     legalMoves(moves);
-    return inCheck() && moves.size() == 0;
+    return inCheck(turn) && moves.size() == 0;
 }
 
-bool Board::inStalemate()
+bool Board::inStalemate(bool turn)
 {
     std::vector<Move> moves;
     moves.reserve(40);
     legalMoves(moves);
-    return !inCheck() && moves.size() == 0;
+    return !inCheck(turn) && moves.size() == 0;
 }
 
 bool Board::isInsufficientMaterial() const
@@ -480,6 +480,13 @@ uint64_t Board::ownPieces() const
     int add = whiteTurn ? 0 : 6;
     return bitboards[add+0] | bitboards[add+1] | bitboards[add+2] |
            bitboards[add+3] | bitboards[add+4] | bitboards[add+5];
+}
+// not meant to be used in bot
+int Board::countPieces() const
+{
+    int numPieces = 0;
+    for (int i = 0; i < 12; i++) numPieces += __builtin_popcountll(bitboards[i]);
+    return numPieces;
 }
 bool Board::canCastleShortWhite() const { return canCastleShortWhite_; }
 bool Board::canCastleLongWhite() const { return canCastleLongWhite_; }

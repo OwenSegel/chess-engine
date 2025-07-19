@@ -30,9 +30,9 @@ class Board
         void legalMoves(std::vector<Move>& moves);
         void checkLegalMoves(std::vector<Move>& moves);
         bool checkCastleLegality(bool isShortCastle) const;
-        bool inCheck() const;
-        bool inMate();
-        bool inStalemate();
+        bool inCheck(bool turn) const;
+        bool inMate(bool turn);
+        bool inStalemate(bool turn);
         bool isInsufficientMaterial() const;
         bool isGameOver();
         int findKing(bool whiteKing) const;
@@ -53,6 +53,7 @@ class Board
         uint64_t allPieces() const;
         uint64_t oppPieces() const;
         uint64_t ownPieces() const;
+        int countPieces() const;
         bool canCastleShortWhite() const;
         bool canCastleLongWhite() const;
         bool canCastleShortBlack() const;
