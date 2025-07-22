@@ -3,7 +3,6 @@
 #include "basic_bot.hpp"
 #include "move_ordering.hpp"
 #include "scored_move.hpp"
-#include "evaluate.hpp"
 #include "precomputed_moves.hpp"
 #include "transposition_table.hpp"
 #include <vector>
