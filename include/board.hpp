@@ -15,6 +15,7 @@ class Board
     private:
         std::array<uint64_t, 12> bitboards;
         std::array<int, 64> pieceAtSquare;
+        int ply;
         int epSquare;
         bool canCastleShortWhite_;
         bool canCastleLongWhite_;
@@ -30,6 +31,8 @@ class Board
         void legalMoves(std::vector<Move>& moves);
         void checkLegalMoves(std::vector<Move>& moves);
         bool checkCastleLegality(bool isShortCastle) const;
+        bool isCheck(const Move& move);
+        bool isCapture(const Move& move);
         bool inCheck(bool turn) const;
         bool inMate(bool turn);
         bool inStalemate(bool turn);
@@ -54,9 +57,11 @@ class Board
         uint64_t oppPieces() const;
         uint64_t ownPieces() const;
         int countPieces() const;
+        int getPly() const;
         bool canCastleShortWhite() const;
         bool canCastleLongWhite() const;
         bool canCastleShortBlack() const;
         bool canCastleLongBlack() const;
+        int getCastlingRights() const;
 
 };

@@ -54,6 +54,7 @@ Board::Board()
 
     whiteTurn = true;
     initPieceAtSquare();
+    ply = 0;
 
 }
 
@@ -99,6 +100,7 @@ Board::Board(std::string fen)
         epSquare = -1;
     }
     initPieceAtSquare();
+    ply = 0;
 }
 
 int Board::pieceToBitboardIdx(char c)
@@ -159,6 +161,28 @@ bool Board::checkCastleLegality(bool isShortCastle) const
     uint64_t castlingPath = (isShortCastle ? shortCastleUnattackedMask : longCastleUnattackedMask) << offset;
     FOR_EACH_BIT(castlingPath, sq) if (isSquareAttacked(*this, !whiteTurn, sq)) return false;
     return true;
+}
+
+bool Board::isCheck(const Move& move)
+{
+    Undo undo;
+    undo.epSquare = epSquare;
+    undo.canCastleShortWhite = canCastleShortWhite_;
+    undo.canCastleLongWhite  = canCastleLongWhite_;
+    undo.canCastleShortBlack = canCastleShortBlack_;
+    undo.canCastleLongBlack  = canCastleLongBlack_;
+    undo.capturedPiece = makeMove(move);
+
+    int kingSq = findKing(whiteTurn);
+    bool kingAttacked = isSquareAttacked(*this, !whiteTurn, kingSq);
+
+    unmakeMove(move, undo);
+    return kingAttacked;
+}
+
+bool Board::isCapture(const Move& move)
+{
+    return pieceAtSquare[move.to()] != -1 || move.isEnPassant();
 }
 
 bool Board::inCheck(bool turn) const
@@ -278,6 +302,7 @@ int Board::makeMove(const Move& move)
     }
 
     whiteTurn = !whiteTurn;
+    ply++;
     return capturedPiece;
 }
 
@@ -343,6 +368,7 @@ int Board::promote(int from, int to, int promoPiece)
 void Board::unmakeMove(const Move& move, const Undo& undo)
 {
 
+    ply--;
     whiteTurn = !whiteTurn;
     canCastleShortWhite_ = undo.canCastleShortWhite;
     canCastleLongWhite_ = undo.canCastleLongWhite;
@@ -488,7 +514,11 @@ int Board::countPieces() const
     for (int i = 0; i < 12; i++) numPieces += __builtin_popcountll(bitboards[i]);
     return numPieces;
 }
+int Board::getPly() const { return ply; }
 bool Board::canCastleShortWhite() const { return canCastleShortWhite_; }
 bool Board::canCastleLongWhite() const { return canCastleLongWhite_; }
 bool Board::canCastleShortBlack() const { return canCastleShortBlack_; }
 bool Board::canCastleLongBlack() const { return canCastleLongBlack_; }
+
+int Board::getCastlingRights() const
+{ return canCastleShortWhite_ + (canCastleLongWhite_ << 1) + (canCastleShortBlack_ << 2) + (canCastleLongBlack_ << 3); }

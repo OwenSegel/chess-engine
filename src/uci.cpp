@@ -1,11 +1,15 @@
 #include "board.hpp"
 #include "move.hpp"
 #include "basic_bot.hpp"
+#include "scored_move.hpp"
 #include "uci.hpp"
+#include "perft.hpp"
+#include "transposition_table.hpp"
 #include <iostream>
 #include <sstream>
 #include <string>
 #include <vector>
+#include <thread>
 
 Board board;
 int depth = 6;
@@ -56,7 +60,7 @@ std::string moveToUCI(const Move& move)
 
 std::string formatEval(int eval)
 {
-    if ((abs(eval) >= (MATE_EVAL-2*depth-2))) return "#" + std::to_string((abs(eval-MATE_EVAL))/2);
+    if ((abs(eval) >= (MATE_SCORE-2*depth-2))) return "#" + std::to_string((abs(eval-MATE_SCORE))/2);
     return std::to_string(eval);
 }
 
@@ -77,6 +81,8 @@ int parseInt(const std::string& s)
     return result;
 
 }
+
+static std::thread searchThread;
 
 void uciLoop()
 {
@@ -131,26 +137,70 @@ void uciLoop()
                 }
             }
         }
+        else if (token == "benchmark"){
+            std::string benchmarkType;
+            iss >> benchmarkType;
+            if (benchmarkType == "engine"){
+                std::cout << "\nengine benchmark start\n";
+                int p = 0;
+                double npsTotal = 0;
+                auto startTime = std::chrono::high_resolution_clock::now();
+                p++; npsTotal+=benchmarkPerft("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", 6);
+                p++; npsTotal+=benchmarkPerft("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -", 5);
+                p++; npsTotal+=benchmarkPerft("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", 6);
+                p++; npsTotal+=benchmarkPerft("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1", 5);
+                p++; npsTotal+=benchmarkPerft("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10", 5);
+                auto endTime = std::chrono::high_resolution_clock::now();
+                std::chrono::duration<double> elapsed = endTime - startTime;
+                std::cout << "Average NPS: " << (npsTotal/p);
+                std::cout << ", Total Time: " << elapsed.count() << " seconds\n\n";
+            }
+            else if (benchmarkType == "bot"){
+                std::cout << "\nbot benchmark start\n";
+                std::array<std::string, 5> fens = 
+                {
+                    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+                    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -",
+                    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+                    "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+                    "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10"
+                };
+                int numPositions = fens.size();
+                double totalNPS = 0;
+                auto startTime = std::chrono::high_resolution_clock::now();
+                for (std::string fen : fens) { totalNPS += benchmark(fen, depth); }
+                auto endTime = std::chrono::high_resolution_clock::now();
+                std::chrono::duration<double> elapsed = endTime - startTime;
+                std::cout << "Average NPS: " << (totalNPS/numPositions);
+                std::cout << ", Total Time: " << elapsed.count() << " seconds\n\n";
+            }
+        }
         else if (token == "go"){
             std::vector<Move> legal;
             board.legalMoves(legal);
 
             if (!legal.empty()){
-                auto bestMove = basicBotbestMove(board, depth);
-                std::cout << "bestmove " << moveToUCI(bestMove.first) << "\n";
-                std::cout << "eval " << formatEval(bestMove.second) << "\n";
+                setStopSearch(false);
+                searchThread = std::thread([] {
+                    Move best = basicBotBestMove(board, 100).move;
+                    std::cout << "bestmove " << moveToUCI(best) << "\n";
+                });
             }
-            else{
-                std::cout << "bestmove 0000\n";
-            }
+            else std::cout << "bestmove 0000\n";
         }
+        else if (token == "stop"){
+            setStopSearch(true);
+            if (searchThread.joinable()) searchThread.join();  // Wait for termination
+        }
+        else if (token == "print") printBoard(board.getBitboards());
         else if (token == "depth"){
             std::string depthStr;
             iss >> depthStr;
             int newDepth = parseInt(depthStr);
             if (newDepth <= 0) std::cout << "depth must be a positive non-zero int\n";
-            else if ((depth > 8 && board.countPieces() > 12) || (depth > 12 && board.countPieces() > 8)) std::cout << "depth too high\n";
+            // else if ((newDepth > 8 && board.countPieces() > 12) || (newDepth > 12 && board.countPieces() > 8)) std::cout << "depth too high\n";
             else depth = newDepth;
+            std::cout << "current depth: " << depth << "\n";
         }
         else if (token == "currdepth"){
             std::cout << "current depth - " << std::to_string(depth) << "\n";

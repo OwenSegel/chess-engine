@@ -17,7 +17,10 @@ class Move
         uint32_t data_;
 
     public:
+        Move();
         Move(int from, int to, int pieceType, Type type = Type::Normal, int promo = 0);
+        bool operator==(const Move& other) const;
+        bool operator!=(const Move& other) const;
         static Move ShortCastle();
         static Move LongCastle();
         static Move EnPassant(int from, int to);
@@ -30,5 +33,6 @@ class Move
         bool isShortCastle() const;
         bool isLongCastle() const;
         bool isEnPassant() const;
+        bool isCastle() const;
 
 };

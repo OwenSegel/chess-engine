@@ -17,6 +17,7 @@ enum Type : uint8_t {
 // bits 18-20 - promo piece type (0-5)
 
 // Constructors
+Move::Move() { data_ = 0; }
 Move::Move(int from, int to, int pieceType, Move::Type type, int promo)
 {
     data_ = from
@@ -25,6 +26,8 @@ Move::Move(int from, int to, int pieceType, Move::Type type, int promo)
             | (static_cast<int>(type) << 15)
             | (promo << 18);
 }
+bool Move::operator==(const Move& other) const { return data_ == other.data_; }
+bool Move::operator!=(const Move& other) const { return data_ != other.data_; }
 
 Move Move::ShortCastle() { return Move(0, 0, 0, Type::ShortCastle); }
 Move Move::LongCastle()  { return Move(0, 0, 0, Type::LongCastle); }
@@ -42,3 +45,4 @@ bool Move::isPromotion() const { return type() == Type::Promotion; }
 bool Move::isShortCastle() const { return type() == Type::ShortCastle; }
 bool Move::isLongCastle() const { return type() == Type::LongCastle; }
 bool Move::isEnPassant() const { return type() == Type::EnPassant; }
+bool Move::isCastle() const { return isShortCastle() || isLongCastle(); }
