@@ -25,6 +25,12 @@ static constexpr int afterLongCastleRookIdx = 3;
 static constexpr uint64_t shortCastleUnattackedMask = 0b111ULL << 4;
 static constexpr uint64_t longCastleUnattackedMask = 0b111ULL << 2;
 
+static constexpr std::array<char, 12> pieceChars =
+{
+    'P', 'N', 'B', 'R', 'Q', 'K',  // White pieces
+    'p', 'n', 'b', 'r', 'q', 'k'   // Black pieces
+};
+
 // Default constructor
 // Starting position
 Board::Board()
@@ -120,6 +126,65 @@ int Board::pieceToBitboardIdx(char c)
         case 'k': return 11;
         default: return -1;
     }
+}
+
+std::string Board::generateFen() const
+{
+
+    std::stringstream fen;
+
+    // 1) Piece placement
+    for (int rank = 7; rank >= 0; --rank){
+        int emptyCount = 0;
+        for (int file = 0; file < 8; ++file){
+            int sq = rank * 8 + file;
+            int piece = pieceAtSquare[sq];
+            if (piece == -1) { // empty square
+                ++emptyCount;
+            } else {
+                if (emptyCount > 0) {
+                    fen << emptyCount;
+                    emptyCount = 0;
+                }
+                fen << pieceChars[piece];
+            }
+        }
+        if (emptyCount > 0) {
+            fen << emptyCount;
+        }
+        if (rank > 0) fen << '/';
+    }
+
+    // 2) Active color
+    fen << ' ' << (whiteTurn ? 'w' : 'b') << ' ';
+
+    // 3) Castling availability
+    std::string castling;
+    if (canCastleShortWhite_) castling += 'K';
+    if (canCastleLongWhite_)  castling += 'Q';
+    if (canCastleShortBlack_) castling += 'k';
+    if (canCastleLongBlack_)  castling += 'q';    
+    if (castling.empty()) castling = "-";
+    fen << castling << ' ';
+
+    // 4) En passant target square
+    // if (epSquare == -1){
+        fen << "-";
+    // }
+    // else {
+    //     // Convert epSquare (0..63) to algebraic notation
+    //     char file = 'a' + (epSquare % 8);
+    //     char rank = '1' + (epSquare / 8);
+    //     fen << file << rank << ' ';
+    // }
+
+    // // 5) Halfmove clock (optional, set 0 if you don't track)
+    // fen << "0 ";
+
+    // // 6) Fullmove number (optional, calculate from ply)
+    // fen << (ply / 2 + 1);
+
+    return fen.str();
 }
 
 void Board::legalMoves(std::vector<Move>& moves)
@@ -256,6 +321,20 @@ int Board::findKing(bool whiteKing) const
     uint64_t kingBB = bitboards[idx];
     return kingBB ? __builtin_ctzll(kingBB) : -1;
 }
+
+bool Board::isEndgame() const
+{
+
+    if (__builtin_popcountll(bitboards[4]) != 0 || __builtin_popcountll(bitboards[10]) != 0) return false;
+
+    int totalMaterial = 0;
+    for (int i = 0; i < 4; i++) totalMaterial += __builtin_popcountll(bitboards[i]);
+    for (int i = 6; i < 10; i++) totalMaterial += __builtin_popcountll(bitboards[i]);
+
+    return totalMaterial <= 2;
+}
+
+void Board::nullMove() { whiteTurn = !whiteTurn; }
 
 void Board::createUndo(Undo& undo)
 {

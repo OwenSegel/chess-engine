@@ -71,6 +71,8 @@ void orderMoves(std::vector<Move>& moves, Board& board)
     }
 
     std::sort(scored.begin(), scored.end());
+    // if (board.turn()) std::sort(scored.begin(), scored.end());
+    // else std::sort(scored.end(), scored.begin());
 
     for (int i = 0; i < moves.size(); i++) moves[i] = scored[i].move;
 

@@ -12,16 +12,31 @@
 #include <thread>
 
 Board board;
-int depth = 6;
+int depth = 100;
 
 Move parseMove(const std::string& uci, const Board& board)
 {
-    int from = (uci[0] - 'a') + (uci[1] - '1') * 8;
-    int to = (uci[2] - 'a') + (uci[3] - '1') * 8;
-    int pieceType = board.pieceAt(from);
-    Move::Type type = Move::Type::Normal;
+    int rankFrom = (uci[1] - '1');
+    int rankTo   = (uci[3] - '1');
 
+    int from = (uci[0] - 'a') + rankFrom * 8;
+    int to   = (uci[2] - 'a') + rankTo * 8;
+
+    int pieceType = board.pieceAt(from)%6;
+    bool turn = board.turn();
+
+    if ((pieceType % 6) == 0 && to == board.enPassantSquare()) return Move::EnPassant(from, to);
+
+    if (pieceType == 5){ // king
+        if (turn && from == 4 && to == 6)  return Move::ShortCastle();
+        if (turn && from == 4 && to == 2)  return Move::LongCastle();
+        if (!turn && from == 60 && to == 62) return Move::ShortCastle();
+        if (!turn && from == 60 && to == 58) return Move::LongCastle();
+    }
+
+    Move::Type type = Move::Type::Normal;
     int promo = 0;
+
     if (uci.size() == 5){
         switch (uci[4]){
             case 'n': promo = 1; break;
@@ -29,14 +44,15 @@ Move parseMove(const std::string& uci, const Board& board)
             case 'r': promo = 3; break;
             case 'q': promo = 4; break;
         }
-        type = Move::Type::Promotion;
+        return Move(from, to, pieceType, Move::Type::Promotion, promo);
     }
 
-    return Move(from, to, pieceType, type, promo);
+    return Move(from, to, pieceType);
 }
 
 std::string moveToUCI(const Move& move)
 {
+
     int from = move.from();
     int to = move.to();
 
@@ -84,6 +100,103 @@ int parseInt(const std::string& s)
 
 static std::thread searchThread;
 
+int calcTime(int wTimeMs, int btimeMs, int winc, int binc, int movesToGo)
+{
+    int time = board.turn() ? wTimeMs : btimeMs;
+    int inc  = board.turn() ? winc    : binc;
+
+    // If movesToGo is not specified or invalid, assume 30
+    if (movesToGo <= 0) movesToGo = 40;
+
+    // Basic idea: divide time equally among remaining moves
+    int timePerMove = time / movesToGo;
+
+    // Add a fraction of the increment (e.g., 50%)
+    int bonus = inc / 2;
+
+    // Safety margin (e.g., 5% of total time or 50 ms, whichever is smaller)
+    int safety = std::min(50, time / 20);
+
+    int allocated = timePerMove + bonus - safety;
+
+    // Clamp to a minimum of 1 ms
+    return std::max(1, allocated);
+}
+
+void searchForTime(bool hasLimit, int ms = 0)
+{
+
+    setStopSearch(true);
+    if (searchThread.joinable()) searchThread.join();  // Wait for termination
+    std::vector<Move> legal;
+    board.legalMoves(legal);
+
+    if (!legal.empty()){
+        setStopSearch(false);
+        std::atomic<bool> searchDone;
+        searchDone = false;
+        searchThread = std::thread([&searchDone] {
+            std::string bestMove = basicBotBestMove(board, depth);
+            std::cout << "bestmove " << bestMove << "\n";
+            searchDone = true;
+        });
+        if (hasLimit){
+            auto start = std::chrono::high_resolution_clock::now();
+            auto now = std::chrono::high_resolution_clock::now();
+            auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
+            while (!searchDone && elapsed < ms){
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                auto now = std::chrono::high_resolution_clock::now();
+                elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
+            }
+            setStopSearch(true);
+            if (searchThread.joinable()) searchThread.join();
+        }
+    }
+    else std::cout << "bestmove 0000\n";
+}
+
+void startSearch(std::istringstream& iss)
+{
+    depth = 100;
+    // go wtime 30000 btime 29000 winc 0 binc 0 movestogo 40
+    std::string marker;
+    iss >> marker;
+    if (marker == "infinite") searchForTime(false);
+    if (marker == "depth"){
+        std::string depthStr;
+        iss >> depthStr;
+        depth = parseInt(depthStr);
+        searchForTime(false);
+    }
+    else if (marker == "movetime"){
+        std::string timeStr;
+        iss >> timeStr;
+        searchForTime(true, parseInt(timeStr));
+    }
+    else if (marker == "wtime"){
+        int wTimeMs = 0, btimeMs = 0, winc = 0, binc = 0, movesToGo = 0;
+        std::string key;
+        int value;
+    
+        iss >> wTimeMs;
+    
+        // Now read rest of the pairs until stream ends
+        while (iss >> key >> value) {
+            if (key == "btime") btimeMs = value;
+            else if (key == "winc") winc = value;
+            else if (key == "binc") binc = value;
+            else if (key == "movestogo") movesToGo = value;
+            else break;
+        }
+        if (wTimeMs == 0) wTimeMs = 1000;
+        if (btimeMs == 0) btimeMs = 1000;
+        int timeForMove = calcTime(wTimeMs, btimeMs, winc, binc, movesToGo);
+        // std::cout << "Time for move: " << timeForMove << "\n";
+        searchForTime(true, timeForMove);
+    }
+}
+
 void uciLoop()
 {
     std::string line;
@@ -91,9 +204,8 @@ void uciLoop()
         std::istringstream iss(line);
         std::string token;
         iss >> token;
-
         if (token == "uci"){
-            std::cout << "id name Engine\n";
+            std::cout << "id name StaticBot\n";
             std::cout << "id author Owen Segel\n";
             std::cout << "uciok\n";
         }
@@ -112,24 +224,6 @@ void uciLoop()
                 iss >> movesToken;
                 if (movesToken == "moves"){
                     std::string moveStr;
-                    while (iss >> moveStr) {
-                        Move m = parseMove(moveStr, board);
-                        board.makeMove(m);
-                    }
-                }
-            }
-            else if (posType == "fen"){
-                std::string fen;
-                std::string word;
-                for (int i = 0; i < 6; ++i){
-                    iss >> word;
-                    fen += word + " ";
-                }
-                board = Board(fen);
-                std::string next;
-                iss >> next;
-                if (next == "moves"){
-                    std::string moveStr;
                     while (iss >> moveStr){
                         Move m = parseMove(moveStr, board);
                         board.makeMove(m);
@@ -137,74 +231,33 @@ void uciLoop()
                 }
             }
         }
-        else if (token == "benchmark"){
-            std::string benchmarkType;
-            iss >> benchmarkType;
-            if (benchmarkType == "engine"){
-                std::cout << "\nengine benchmark start\n";
-                int p = 0;
-                double npsTotal = 0;
-                auto startTime = std::chrono::high_resolution_clock::now();
-                p++; npsTotal+=benchmarkPerft("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", 6);
-                p++; npsTotal+=benchmarkPerft("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -", 5);
-                p++; npsTotal+=benchmarkPerft("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", 6);
-                p++; npsTotal+=benchmarkPerft("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1", 5);
-                p++; npsTotal+=benchmarkPerft("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10", 5);
-                auto endTime = std::chrono::high_resolution_clock::now();
-                std::chrono::duration<double> elapsed = endTime - startTime;
-                std::cout << "Average NPS: " << (npsTotal/p);
-                std::cout << ", Total Time: " << elapsed.count() << " seconds\n\n";
+        else if (token == "fen"){
+            std::cout << board.generateFen() << "\n";
+        }
+        else if (token == "f"){
+            std::string fen;
+            std::string word;
+            for (int i = 0; i < 6; ++i){
+                iss >> word;
+                fen += word + " ";
             }
-            else if (benchmarkType == "bot"){
-                std::cout << "\nbot benchmark start\n";
-                std::array<std::string, 5> fens = 
-                {
-                    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-                    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -",
-                    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
-                    "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
-                    "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10"
-                };
-                int numPositions = fens.size();
-                double totalNPS = 0;
-                auto startTime = std::chrono::high_resolution_clock::now();
-                for (std::string fen : fens) { totalNPS += benchmark(fen, depth); }
-                auto endTime = std::chrono::high_resolution_clock::now();
-                std::chrono::duration<double> elapsed = endTime - startTime;
-                std::cout << "Average NPS: " << (totalNPS/numPositions);
-                std::cout << ", Total Time: " << elapsed.count() << " seconds\n\n";
+            board = Board(fen);
+            std::string next;
+            iss >> next;
+            if (next == "moves"){
+                std::string moveStr;
+                while (iss >> moveStr){
+                    Move m = parseMove(moveStr, board);
+                    board.makeMove(m);
+                }
             }
         }
-        else if (token == "go"){
-            std::vector<Move> legal;
-            board.legalMoves(legal);
-
-            if (!legal.empty()){
-                setStopSearch(false);
-                searchThread = std::thread([] {
-                    Move best = basicBotBestMove(board, 100).move;
-                    std::cout << "bestmove " << moveToUCI(best) << "\n";
-                });
-            }
-            else std::cout << "bestmove 0000\n";
-        }
+        else if (token == "go") startSearch(iss);
         else if (token == "stop"){
             setStopSearch(true);
             if (searchThread.joinable()) searchThread.join();  // Wait for termination
         }
         else if (token == "print") printBoard(board.getBitboards());
-        else if (token == "depth"){
-            std::string depthStr;
-            iss >> depthStr;
-            int newDepth = parseInt(depthStr);
-            if (newDepth <= 0) std::cout << "depth must be a positive non-zero int\n";
-            // else if ((newDepth > 8 && board.countPieces() > 12) || (newDepth > 12 && board.countPieces() > 8)) std::cout << "depth too high\n";
-            else depth = newDepth;
-            std::cout << "current depth: " << depth << "\n";
-        }
-        else if (token == "currdepth"){
-            std::cout << "current depth - " << std::to_string(depth) << "\n";
-        }
         else if (token == "quit"){
             break;
         }
