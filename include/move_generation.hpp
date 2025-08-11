@@ -14,4 +14,5 @@
 class Board;  // forward declaration
 
 bool isSquareAttacked(const Board& board, bool turn, int square);
+void generateCaptures(const Board& board, bool turn, std::vector<Move>& allMoves);
 void generateMoves(const Board& board, bool turn, std::vector<Move>& allMoves);

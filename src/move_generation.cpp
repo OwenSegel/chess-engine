@@ -36,9 +36,9 @@ static void castlingMoves(uint64_t allPieces, bool turn, bool canCastleShort, bo
 {
     int offset = turn ? 0 : kingOffset;
     if (canCastleShort && (allPieces & (whiteShortCastleEmptyMask << offset)) == 0)
-        moves.emplace_back(Move::ShortCastle());
+        moves.emplace_back(Move::ShortCastle(turn));
     if (canCastleLong && (allPieces & (whiteLongCastleEmptyMask << offset)) == 0)
-        moves.emplace_back(Move::LongCastle());
+        moves.emplace_back(Move::LongCastle(turn));
 }
 
 void generateMoves(const Board& board, bool turn, std::vector<Move>& allMoves)
@@ -90,6 +90,48 @@ void generateMoves(const Board& board, bool turn, std::vector<Move>& allMoves)
     
         generateBitboardMoves(to, 5, kingMoves(to) & ~ownPieces, allMoves);
         castlingMoves(allPieces, turn, canCastleShort, canCastleLong, allMoves);
+    }
+
+}
+
+void generateCaptures(const Board& board, bool turn, std::vector<Move>& allMoves)
+{
+
+    auto& bitboards = board.getBitboards();
+    uint64_t oppPieces = board.oppPieces();
+    uint64_t ownPieces = board.ownPieces();
+    uint64_t allPieces = ownPieces | oppPieces;
+    int epSquare = board.enPassantSquare();
+    int add = turn ? 0 : 6;
+
+    FOR_EACH_BIT(bitboards[add], from){
+
+        uint64_t movesMask = diagPawnMoves(turn, from);
+
+        // can only take opp pieces
+        if (epSquare != -1 && movesMask & (1ULL << epSquare)) allMoves.emplace_back(Move::EnPassant(from, epSquare));
+        movesMask &= oppPieces;
+
+        uint64_t promoMoves = (pushPawnMoves(turn, from, allPieces) | movesMask) & promotionRankMask;
+        generatePromotionMoves(from, promoMoves, allMoves);
+
+        // remove promo moves from all moves
+        movesMask &= ~promotionRankMask;
+        generateBitboardMoves(from, 0, movesMask, allMoves);
+
+        // f 3r1kn1/1p1b4/p2P3p/qP2p1NP/2Pb2Pn/1R6/2Q1B3/2B4K b - - 0 35
+
+    }
+
+    FOR_EACH_BIT(bitboards[add+1], from) generateBitboardMoves(from, 1, knightMoves(from) & oppPieces, allMoves);
+    FOR_EACH_BIT(bitboards[add+2], from) generateBitboardMoves(from, 2, bishopMoves(from, allPieces, ownPieces) & oppPieces, allMoves);
+    FOR_EACH_BIT(bitboards[add+3], from) generateBitboardMoves(from, 3, rookMoves(from, allPieces, ownPieces) & oppPieces, allMoves);
+    FOR_EACH_BIT(bitboards[add+4], from)
+        generateBitboardMoves(from, 4, (bishopMoves(from, allPieces, ownPieces) | rookMoves(from, allPieces, ownPieces)) & oppPieces, allMoves);
+
+    if (bitboards[add+5]){
+        int sq = __builtin_ctzll(bitboards[add+5]);
+        generateBitboardMoves(sq, 5, kingMoves(sq) & oppPieces, allMoves);
     }
 
 }

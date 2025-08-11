@@ -7,21 +7,18 @@
 
 TTEntry::TTEntry() : zobristKey(0), eval(0.0), bestMove(), data_(0) {}
 
-TTEntry::TTEntry(uint64_t zk, double e, int depth, int flag, Move m)
+TTEntry::TTEntry(uint64_t zk, int e, int depth, int g, int flag, Move m)
     : zobristKey(zk), eval(e), bestMove(m),
-      data_((depth & first10) | ((currentGeneration & first10) << 10) | ((flag & first2) << 20)) {}
+      data_((depth & first10) | ((g & first10) << 10) | ((flag & first2) << 20)) {}
 
 int TTEntry::depth() const { return data_ & first10; }
 int TTEntry::generation() const { return (data_ >> 10) & first10; }
 int TTEntry::flag() const { return (data_ >> 20) & first2; }
-
-
+Move TTEntry::move() const { return bestMove; }
 
 TranspositionTable::TranspositionTable()
 {
-    for (size_t i = 0; i < TT_SIZE; i++){
-        transpositionTable[i] = TTEntry(); // default initialize each entry
-    }
+    for (size_t i = 0; i < TT_SIZE; i++) transpositionTable[i] = TTEntry(); // default initialize each entry
 }
 
 TTEntry* TranspositionTable::getEntry(uint64_t key)
@@ -31,17 +28,26 @@ TTEntry* TranspositionTable::getEntry(uint64_t key)
     else return nullptr; // no valid entry
 }
 
-void TranspositionTable::putEntry(TTEntry entry)
+void TranspositionTable::setGeneration(int generation) { currentGeneration = generation; }
+void TranspositionTable::removeEntry(const Board& board) { transpositionTable[generateZobristKey(board) & (TT_SIZE - 1)] = TTEntry(); }
+
+void TranspositionTable::putEntry(uint64_t zk, int e, int depth, int flag, Move m)
 {
-    transpositionTable[entry.zobristKey & (TT_SIZE - 1)] = entry;
+    TTEntry &entry = transpositionTable[zk & (TT_SIZE - 1)];
+
+    if (entry.zobristKey == 0 ||
+        entry.generation() != currentGeneration ||
+        depth >= entry.depth()) {
+        entry = TTEntry(zk, e, depth, currentGeneration, flag, m);
+    } else if (entry.zobristKey != zk) {
+        // Collision with different key: replace if new depth is close enough
+        if (depth >= entry.depth() - 2) {
+            entry = TTEntry(zk, e, depth, currentGeneration, flag, m);
+        }
+    }
 }
 
-void TranspositionTable::putEntry(uint64_t zk, double e, int depth, int flag, Move m)
-{
-    transpositionTable[zk & (TT_SIZE - 1)] = TTEntry(zk, e, depth, flag, m);
-}
-
-static uint64_t zobristTable[12][64];
+static std::array<uint64_t, 13 * 64> zobristTable;
 static uint64_t zobristSideToMove;
 static uint64_t zobristCastlingRights[16];
 static uint64_t zobristEnPassantFile[8];
@@ -49,12 +55,9 @@ static uint64_t zobristEnPassantFile[8];
 uint64_t generateZobristKey(const Board& board)
 {
 
+    const std::array<int, 64>& pieceArr = board.getPieceAtArray();
     uint64_t key = 0;
-
-    for (int square = 0; square < 64; square++){
-        int piece = board.pieceAt(square);
-        if (piece != -1) key ^= zobristTable[piece][square];
-    }
+    for (int square = 0; square < 64; square++) key ^= zobristTable[(pieceArr[square] + 1) * 64 + square];
 
     if (board.turn()) key ^= zobristSideToMove;
 
@@ -73,8 +76,22 @@ void generateZobristNumbers()
     std::mt19937_64 rng(std::random_device{}());
     std::uniform_int_distribution<uint64_t> dist;
 
-    for (int p = 0; p < 12; p++) for (int sq = 0; sq < 64; sq++) zobristTable[p][sq] = dist(rng);
+    // Generate random numbers for WHITE pieces on squares
+    for (int piece = 1; piece <= 6; piece++){
+        for (int sq = 0; sq < 64; sq++){
+            uint64_t val = dist(rng);
+            zobristTable[piece * 64 + sq] = val;
+
+            // For BLACK piece, assign mirrored square same value
+            int mirroredSq = sq ^ 56;
+            int blackPiece = piece + 6;
+            zobristTable[blackPiece * 64 + mirroredSq] = val;
+        }
+    }
+
     zobristSideToMove = dist(rng);
     for (int i = 0; i < 16; i++) zobristCastlingRights[i] = dist(rng);
     for (int i = 0; i < 8; i++) zobristEnPassantFile[i] = dist(rng);
 }
+
+uint64_t getZobristSizeToMove() { return zobristSideToMove; }

@@ -9,7 +9,12 @@ enum Type : uint8_t {
     EnPassant = 4
 };
 
-// uint32_t data_; // all move info here
+static constexpr int kingOffset = 56;
+
+static constexpr int beforeCastleKingIdx = 4;
+static constexpr int afterShortCastleKingIdx = 6;
+static constexpr int afterLongCastleKingIdx = 2;
+
 // bits 0-5 - from (0-63)
 // bits 6-11 - to (0-63)
 // bits 12-14 - piece type (0-5)
@@ -29,8 +34,14 @@ Move::Move(int from, int to, int pieceType, Move::Type type, int promo)
 bool Move::operator==(const Move& other) const { return data_ == other.data_; }
 bool Move::operator!=(const Move& other) const { return data_ != other.data_; }
 
-Move Move::ShortCastle() { return Move(0, 0, 0, Type::ShortCastle); }
-Move Move::LongCastle()  { return Move(0, 0, 0, Type::LongCastle); }
+Move Move::ShortCastle(bool turn)
+{
+    return Move((turn ? 0 : kingOffset) + beforeCastleKingIdx, (turn ? 0 : kingOffset) + afterShortCastleKingIdx, 0, Type::ShortCastle);
+}
+Move Move::LongCastle(bool turn)
+{
+    return Move((turn ? 0 : kingOffset) + beforeCastleKingIdx, (turn ? 0 : kingOffset) + afterLongCastleKingIdx, 0, Type::LongCastle);
+}
 Move Move::EnPassant(int from, int to) { return Move(from, to, 0, Type::EnPassant); }
 
 // Getters
@@ -46,3 +57,4 @@ bool Move::isShortCastle() const { return type() == Type::ShortCastle; }
 bool Move::isLongCastle() const { return type() == Type::LongCastle; }
 bool Move::isEnPassant() const { return type() == Type::EnPassant; }
 bool Move::isCastle() const { return isShortCastle() || isLongCastle(); }
+bool Move::isNullMove() const { return data_ == 0; }

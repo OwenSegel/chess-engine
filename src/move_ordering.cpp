@@ -1,28 +1,38 @@
 #include "move_ordering.hpp"
 #include "scored_move.hpp"
+#include "transposition_table.hpp"
 #include "board.hpp"
 #include <vector>
 #include <array>
 #include <algorithm>
 
-static std::array<std::vector<Move>, 128> killerMoves;
-
-int scoreMove(const Move& move, const Board& board)
+const std::array<int, 12> PIECE_VALUES =
 {
-    int score = 0;
+    100, 320, 330, 500, 900, 0,     // white: P, N, B, R, Q, K
+    -100, -320, -330, -500, -900, 0 // black: p, n, b, r, q, k
+};
 
-    int captured = board.pieceAt(move.to());
-    if (captured != -1) {
-        // MVV-LVA (Most Valuable Victim - Least Valuable Attacker)
-        score += 1000 * captured - board.pieceAt(move.from());
+// could cause error if over 1024 moves but it is rare
+// still bad code
+static std::vector<std::vector<Move>> killerMoves(1024);
+
+std::array<std::array<int, 12>, 12> generateMVVLVA()
+{
+    constexpr int SCALE = 10; // Stockfish uses a multiplier, often 10
+
+    std::array<std::array<int, 12>, 12> table{};
+
+    for (int victim = 0; victim < 12; ++victim) {
+        int victimVal = std::abs(PIECE_VALUES[victim]);
+        for (int attacker = 0; attacker < 12; ++attacker) {
+            int attackerVal = std::abs(PIECE_VALUES[attacker]);
+            table[victim][attacker] = victimVal * SCALE - attackerVal;
+        }
     }
 
-    if (move.type() == Move::Type::Promotion)
-        score += 8000;
-
-    return score;
+    return table;
 }
-
+static const auto MVV_LVA_TABLE = generateMVVLVA();
 
 void addKillerMove(const Move& move, int ply)
 {
@@ -42,17 +52,16 @@ void orderMoves(std::vector<Move>& moves, Board& board)
     int ply = board.getPly();
     std::vector<ScoredMove> scored;
     scored.reserve(moves.size());
-    // std::cout << moves.size() << "\n";
 
     for (const auto& move : moves){
         int score = 0;
 
         int capturedPiece = board.pieceAt(move.to());
-        int movingPiece = move.pieceType();
+        int movingPiece = move.pieceType() + (board.turn() ? 6 : 0);
 
-        // if (board.isCheck(move)) score += 500;
+        if (board.isCheck(move)) score += 100;
         // MVV-LVA (Most Valuable Victim - Least Valuable Attacker)
-        if (capturedPiece != -1) score += 1000 + (10 * capturedPiece - movingPiece);
+        if (capturedPiece != -1) score += MVV_LVA_TABLE[capturedPiece][movingPiece];
 
         // Promotions are very valuable
         if (move.type() == Move::Type::Promotion) score += 2000 + move.promotionPiece() * 25; // Encourage queen over others
@@ -71,14 +80,7 @@ void orderMoves(std::vector<Move>& moves, Board& board)
     }
 
     std::sort(scored.begin(), scored.end());
-    // if (board.turn()) std::sort(scored.begin(), scored.end());
-    // else std::sort(scored.end(), scored.begin());
 
     for (int i = 0; i < moves.size(); i++) moves[i] = scored[i].move;
 
-}
-
-void initKillers()
-{
-    for (auto& k : killerMoves) { k.clear(); k.reserve(2); }
 }

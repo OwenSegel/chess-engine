@@ -21,8 +21,8 @@ class Move
         Move(int from, int to, int pieceType, Type type = Type::Normal, int promo = 0);
         bool operator==(const Move& other) const;
         bool operator!=(const Move& other) const;
-        static Move ShortCastle();
-        static Move LongCastle();
+        static Move ShortCastle(bool turn);
+        static Move LongCastle(bool turn);
         static Move EnPassant(int from, int to);
         int from() const;
         int to() const;
@@ -34,5 +34,6 @@ class Move
         bool isLongCastle() const;
         bool isEnPassant() const;
         bool isCastle() const;
+        bool isNullMove() const;
 
 };

@@ -8,4 +8,5 @@ struct Undo
     bool canCastleLongWhite;
     bool canCastleShortBlack;
     bool canCastleLongBlack;
+    // int halfMoveClock;
 };

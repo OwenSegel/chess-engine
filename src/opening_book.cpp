@@ -19,6 +19,7 @@ void parseOpeningBook(const std::string& filename)
         std::cerr << "Failed to open file.\n";
         return;
     }
+    // else std::cout << "File Opened\n";
 
     std::string line;
     std::string currentFEN;
@@ -69,13 +70,11 @@ void parseOpeningBook(const std::string& filename)
 
 void initBook() { parseOpeningBook("books/book.txt"); }
 
-bool isPosInBook(const std::string& fen) { /*if (book.empty()) std::cout << "Book Empty\n";*/ return book.find(fen) != book.end(); }
+bool isPosInBook(const std::string& fen) { return book.find(fen) != book.end(); }
 
 std::string getNextMove(const std::string& fen)
 {
     auto it = book.find(fen);
-    if (it != book.end()) {
-        return it->second.first; // return the UCI move string
-    }
+    if (it != book.end()) return it->second.first; // return the UCI move string
     return ""; // empty string if not found
 }

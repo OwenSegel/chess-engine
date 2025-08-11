@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 #include <thread>
+#include <unistd.h>
+#include <sys/resource.h>
 
 Board board;
 int depth = 100;
@@ -28,10 +30,10 @@ Move parseMove(const std::string& uci, const Board& board)
     if ((pieceType % 6) == 0 && to == board.enPassantSquare()) return Move::EnPassant(from, to);
 
     if (pieceType == 5){ // king
-        if (turn && from == 4 && to == 6)  return Move::ShortCastle();
-        if (turn && from == 4 && to == 2)  return Move::LongCastle();
-        if (!turn && from == 60 && to == 62) return Move::ShortCastle();
-        if (!turn && from == 60 && to == 58) return Move::LongCastle();
+        if (turn && from == 4 && to == 6)  return Move::ShortCastle(true);
+        if (turn && from == 4 && to == 2)  return Move::LongCastle(true);
+        if (!turn && from == 60 && to == 62) return Move::ShortCastle(false);
+        if (!turn && from == 60 && to == 58) return Move::LongCastle(false);
     }
 
     Move::Type type = Move::Type::Normal;
@@ -104,22 +106,29 @@ int calcTime(int wTimeMs, int btimeMs, int winc, int binc, int movesToGo)
 {
     int time = board.turn() ? wTimeMs : btimeMs;
     int inc  = board.turn() ? winc    : binc;
+    // std::cout << "time: " << time << "\n";
+    // std::cout << "inc: " << inc << "\n";
 
     // If movesToGo is not specified or invalid, assume 30
-    if (movesToGo <= 0) movesToGo = 40;
+    if (movesToGo <= 0) movesToGo = 30;
+    // std::cout << "Moves to go: " << movesToGo << "\n";
 
     // Basic idea: divide time equally among remaining moves
     int timePerMove = time / movesToGo;
+    // std::cout << "timePerMove: " << timePerMove << "\n";
 
     // Add a fraction of the increment (e.g., 50%)
     int bonus = inc / 2;
+    // std::cout << "bonus: " << bonus << "\n";
 
-    // Safety margin (e.g., 5% of total time or 50 ms, whichever is smaller)
-    int safety = std::min(50, time / 20);
+    // Safety margin (e.g., 1% of total time or 50 ms, whichever is smaller)
+    // int safety = std::min(50, time / 100);
+    // std::cout << "safety: " << safety << "\n";
 
-    int allocated = timePerMove + bonus - safety;
+    int allocated = timePerMove + bonus;// - safety;
 
     // Clamp to a minimum of 1 ms
+    // std::cout << "Time: " << allocated << " ms\n";
     return std::max(1, allocated);
 }
 
@@ -197,6 +206,13 @@ void startSearch(std::istringstream& iss)
     }
 }
 
+size_t getMemoryUsageMB() {
+    struct rusage usage;
+    getrusage(RUSAGE_SELF, &usage);
+    // ru_maxrss is in kilobytes on Linux, bytes on macOS
+    return usage.ru_maxrss / (1024 * 1024);  // In MB (Linux)
+}
+
 void uciLoop()
 {
     std::string line;
@@ -209,12 +225,23 @@ void uciLoop()
             std::cout << "id author Owen Segel\n";
             std::cout << "uciok\n";
         }
-        else if (token == "isready"){
-            std::cout << "readyok\n";
+        else if (token == "isready") std::cout << "readyok\n";
+        else if (token == "ucinewgame") board = Board();
+        else if (token == "perft"){
+            int depth = 0;
+            iss >> depth;
+            auto start = std::chrono::high_resolution_clock::now();
+            uint64_t nodes = perftCount(board, depth);
+            auto end = std::chrono::high_resolution_clock::now();
+            std::chrono::duration<double> elapsed = end - start;
+            double nps = nodes/elapsed.count();
+            std::cout << "nodes: " << nodes << "\n";
+            std::cout << "NPS: " << nps << "\n";
+            std::cout << "Time Taken: " << elapsed.count() << "\n";
         }
-        else if (token == "ucinewgame"){
-            board = Board();
-        }
+        else if (token == "isrepetition") std::cout << (board.isDrawByRepetition() ? "" : "No ") << "Draw by Repetition Detected\n";
+        else if (token == "repcount") std::cout << "Repetition Number: " << board.repNum() << "\n";
+        else if (token == "zk") std::cout << "Zobrist: " << generateZobristKey(board) << "\n";
         else if (token == "position"){
             std::string posType;
             iss >> posType;
@@ -227,13 +254,12 @@ void uciLoop()
                     while (iss >> moveStr){
                         Move m = parseMove(moveStr, board);
                         board.makeMove(m);
+                        board.updatePrevPosition(true);
                     }
                 }
             }
         }
-        else if (token == "fen"){
-            std::cout << board.generateFen() << "\n";
-        }
+        else if (token == "fen") std::cout << board.generateFen() << "\n";
         else if (token == "f"){
             std::string fen;
             std::string word;
@@ -257,9 +283,11 @@ void uciLoop()
             setStopSearch(true);
             if (searchThread.joinable()) searchThread.join();  // Wait for termination
         }
+        else if (token == "debugon") setDebug(true);
+        else if (token == "debugoff") setDebug(false);
+        else if (token == "memoryusage") std::cout << getMemoryUsageMB() << " MBs\n";
         else if (token == "print") printBoard(board.getBitboards());
-        else if (token == "quit"){
-            break;
-        }
+        else if (token == "ply") std::cout << "Current Ply: " << board.getPly() << "\n";
+        else if (token == "quit") break;
     }
 }

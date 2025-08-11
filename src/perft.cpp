@@ -46,7 +46,7 @@ uint64_t perftCount(Board& board, int depth)
     moves.reserve(40);
     board.legalMoves(moves);
     uint64_t nodes = 0;
-    for (Move move : moves){
+    for (Move& move : moves){
         Undo undo;
         board.createUndo(undo);
         undo.capturedPiece = board.makeMove(move);
@@ -72,7 +72,6 @@ double benchmarkPerft(const std::string& fen, int depth)
     return totalNodes / elapsed.count();
 }
 
-// does perft produce expected results
 bool perftCheck(const std::string& fen, int depth, int expectedNodes, int captures, int eps, int castles, int promos)
 {
     Board board(fen);

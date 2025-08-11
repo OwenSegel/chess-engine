@@ -15,6 +15,8 @@ class Board
     private:
         std::array<uint64_t, 12> bitboards;
         std::array<int, 64> pieceAtSquare;
+        std::unordered_map<uint64_t, int> prevPositions;
+        // int halfmoveClock; // 50 move rule (pawn move or capture)
         int ply;
         int epSquare;
         bool canCastleShortWhite_;
@@ -29,7 +31,9 @@ class Board
         Board(std::string fen);
         int pieceToBitboardIdx(char c);
         std::string generateFen() const;
+        void flipSides();
         void legalMoves(std::vector<Move>& moves);
+        void legalCapturesAndPromos(std::vector<Move>& moves);
         void checkLegalMoves(std::vector<Move>& moves);
         bool checkCastleLegality(bool isShortCastle) const;
         bool isCheck(const Move& move);
@@ -38,6 +42,12 @@ class Board
         bool inMate(bool turn);
         bool inStalemate(bool turn);
         bool isInsufficientMaterial() const;
+        bool isDrawByRepetition();
+        // bool is50MoveRule() const;
+        bool isDraw();
+        // //
+        int repNum();
+        // //
         bool isGameOver();
         int findKing(bool whiteKing) const;
         bool isEndgame() const;
@@ -47,6 +57,7 @@ class Board
         void castle(int afterCastleKingIdx, int beforeCastleRookIdx, int afterCastleRookIdx);
         void enPassant(int sqFrom, int enPassantSquare);
         int promote(int from, int to, int promoPiece);
+        void updatePrevPosition(bool isMake);
         void unmakeMove(const Move& move, const Undo& undo);
         void uncastle(int kingFrom, int kingTo, int rookFrom, int rookTo);
         void unEnPassant(int from, int to);
@@ -56,11 +67,14 @@ class Board
         const std::array<uint64_t, 12>& getBitboards() const;
         int enPassantSquare() const;
         bool turn() const;
+        uint64_t getKey() const;
         uint64_t allPieces() const;
         uint64_t oppPieces() const;
         uint64_t ownPieces() const;
+        uint64_t getColorPieces(bool color) const;
         int countPieces() const;
         int getPly() const;
+        const std::array<int, 64>& getPieceAtArray() const;
         bool canCastleShortWhite() const;
         bool canCastleLongWhite() const;
         bool canCastleShortBlack() const;
