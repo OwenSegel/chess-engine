@@ -1,9 +1,8 @@
-#include "board.hpp"
-#include "move.hpp"
-#include "move_generation.hpp"
-#include "undo.hpp"
-#include "interface_helper.hpp"
-#include "transposition_table.hpp"
+#include "board/board.hpp"
+#include "board/undo.hpp"
+#include "move_gen/move.hpp"
+#include "move_gen/move_generation.hpp"
+#include "bot/transposition_table.hpp"
 #include <array>
 #include <cstdint>
 #include <vector>

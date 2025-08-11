@@ -1,10 +1,10 @@
-#include "board.hpp"
-#include "move.hpp"
-#include "basic_bot.hpp"
-#include "scored_move.hpp"
-#include "uci.hpp"
-#include "perft.hpp"
-#include "transposition_table.hpp"
+#include "interface/uci.hpp"
+#include "board/board.hpp"
+#include "move_gen/move.hpp"
+#include "bot/basic_bot.hpp"
+#include "bot/scored_move.hpp"
+#include "bot/transposition_table.hpp"
+#include "testing/perft.hpp"
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -189,7 +189,7 @@ void startSearch(std::istringstream& iss)
         int value;
     
         iss >> wTimeMs;
-    
+
         // Now read rest of the pairs until stream ends
         while (iss >> key >> value) {
             if (key == "btime") btimeMs = value;

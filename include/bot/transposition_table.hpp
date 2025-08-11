@@ -1,10 +1,10 @@
 #pragma once
 
-#include "board.hpp"
+#include "board/board.hpp"
 #include <cstdint>
-#include <unordered_set>
-#include <vector>
 #include <random>
+
+class Board;  // forward declaration
 
 struct TTEntry
 {

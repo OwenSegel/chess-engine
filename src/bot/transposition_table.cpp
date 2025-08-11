@@ -1,8 +1,6 @@
-#include "transposition_table.hpp"
-#include "board.hpp"
+#include "bot/transposition_table.hpp"
+#include "board/board.hpp"
 #include <cstdint>
-#include <unordered_set>
-#include <vector>
 #include <random>
 
 TTEntry::TTEntry() : zobristKey(0), eval(0.0), bestMove(), data_(0) {}

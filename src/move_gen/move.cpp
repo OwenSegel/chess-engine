@@ -1,5 +1,5 @@
+#include "move_gen/move.hpp"
 #include <cstdint>
-#include "move.hpp"
 
 enum Type : uint8_t {
     Normal = 0,

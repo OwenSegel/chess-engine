@@ -1,9 +1,9 @@
-#include "board.hpp"
-#include "move.hpp"
-#include "interface_helper.hpp"
-#include "precomputed_moves.hpp"
-#include "undo.hpp"
-#include "perft.hpp"
+#include "testing/perft.hpp"
+#include "board/board.hpp"
+#include "board/undo.hpp"
+#include "move_gen/move.hpp"
+#include "interface/interface_helper.hpp"
+#include "move_gen/precomputed_moves.hpp"
 #include <vector>
 #include <chrono>
 #include <string>

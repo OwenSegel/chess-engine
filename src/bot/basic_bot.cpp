@@ -1,12 +1,11 @@
-#include "board.hpp"
-#include "move.hpp"
-#include "basic_bot.hpp"
-#include "move_ordering.hpp"
-#include "scored_move.hpp"
-#include "precomputed_moves.hpp"
-#include "transposition_table.hpp"
-#include "uci.hpp"
-#include "opening_book.hpp"
+#include "bot/basic_bot.hpp"
+#include "bot/transposition_table.hpp"
+#include "bot/move_ordering.hpp"
+#include "bot/scored_move.hpp"
+#include "bot/opening_book.hpp"
+#include "board/board.hpp"
+#include "move_gen/move.hpp"
+#include "interface/uci.hpp"
 #include <vector>
 #include <limits>
 #include <algorithm>
@@ -20,6 +19,19 @@ static bool debugMode = true;
 static int nodeCount = 0;
 
 static constexpr int ASPIRATION_MARGIN = 20;
+
+const std::array<std::array<int, 64>, 64> generateLMRTable()
+{
+    std::array<std::array<int, 64>, 64> t;
+    for (int d = 0; d < 64; d++){
+        for (int m = 0; m < 64; m++){
+            if (d < 2 || m < 3) t[d][m] = 0;
+            else t[d][m] = (int)std::floor(0.33 + std::log((double)d) * std::log((double)m) / 2.25);
+        }
+    }
+    return t;
+}
+const static auto LMR_TABLE = generateLMRTable();
 
 const std::array<int, 12> PIECE_VALUES = {
     100, 320, 330, 500, 900, 0,     // white: P, N, B, R, Q, K
@@ -260,14 +272,34 @@ int negamax(Board& board, int depth, int alpha, int beta, int ply)
 
     int bestEval = MIN_EVAL;
     Move bestMove;
+    int moveIdx = 0;
 
     for (const Move& move : moves){
+        moveIdx++;
         Undo undo;
         board.createUndo(undo);
         undo.capturedPiece = board.makeMove(move);
         board.updatePrevPosition(true);
 
-        int eval = -negamax(board, depth - 1, -beta, -alpha, ply + 1);
+        int eval = MIN_EVAL;
+        int newDepth = depth - 1;
+
+        // if (depth >= 3 &&
+        //     moveIdx >= 3 &&
+        //     !board.isCapture(move) &&
+        //     !move.isPromotion() &&
+        //     !board.inCheck(board.turn()))
+        // {
+        //     int reduction = LMR_TABLE[std::min(depth, 63)][std::min(moveIdx, 63)];
+        //     if (reduction > 0){
+        //         int reducedEval = -negamax(board, newDepth - reduction, -alpha - 1, -alpha, ply + 1);
+        //         if (reducedEval > alpha) eval = -negamax(board, newDepth, -beta, -alpha, ply + 1);
+        //         else eval = reducedEval;
+        //     }
+        //     else eval = -negamax(board, newDepth, -beta, -alpha, ply + 1);
+        // }
+        // else eval = -negamax(board, newDepth, -beta, -alpha, ply + 1);
+        eval = -negamax(board, newDepth, -beta, -alpha, ply + 1);
 
         board.updatePrevPosition(false);
         board.unmakeMove(move, undo);
@@ -291,6 +323,7 @@ int negamax(Board& board, int depth, int alpha, int beta, int ply)
 ScoredMove iterativeDeepening(Board& board, int maxDepth)
 {
 
+    maxDepth = std::min(maxDepth, 64);
     int ply = board.getPly();
     tt.setGeneration(ply);
 
@@ -322,9 +355,9 @@ ScoredMove iterativeDeepening(Board& board, int maxDepth)
 
             int alpha = bestMove.eval - ASPIRATION_MARGIN;
             int beta = bestMove.eval + ASPIRATION_MARGIN;
-            int eval = -negamax(board, depth, -beta, -alpha, 1);
+            int eval = -negamax(board, depth - 1, -beta, -alpha, 1);
 
-            if (eval <= alpha || eval >= beta) eval = -negamax(board, depth, MIN_EVAL, MAX_EVAL, 1);
+            if (eval <= alpha || eval >= beta) eval = -negamax(board, depth - 1, MIN_EVAL, MAX_EVAL, 1);
 
             board.updatePrevPosition(false);
             board.unmakeMove(sm.move, undo);

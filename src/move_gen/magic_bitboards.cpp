@@ -42,13 +42,6 @@ static constexpr std::array<uint64_t, 64> bishopMagicNumbers =
 	0x2000800050202200ULL,	0x60000010a0110110ULL,	0x2501204080800c0ULL,	0x3489080905440100ULL
 };
 
-static std::array<uint64_t, 64> rookOccupancyMasks;
-static std::array<uint64_t, 64> bishopOccupancyMasks;
-static std::array<int, 64> numRelevantBitsRook;
-static std::array<int, 64> numRelevantBitsBishop;
-static std::array<std::array<uint64_t, 1ULL << 12>, 64> rookMoveTable;
-static std::array<std::array<uint64_t, 1ULL << 12>, 64> bishopMoveTable;
-
 // Given square (0..63), generate rook occupancy mask
 static uint64_t generateRookOccupancyMask(int square)
 {
@@ -181,7 +174,7 @@ static uint64_t computeBishopAttacks(int sq, uint64_t blockers)
 
 }
 
-static std::array<uint64_t, 64> generateOccupancyMasks(bool isRook)
+static const std::array<uint64_t, 64> generateOccupancyMasks(bool isRook)
 {
     std::array<uint64_t, 64> occupancyMasks;
     for (int sq = 0; sq < 64; sq++){
@@ -190,6 +183,9 @@ static std::array<uint64_t, 64> generateOccupancyMasks(bool isRook)
     return occupancyMasks;
 }
 
+const static std::array<uint64_t, 64> rookOccupancyMasks = generateOccupancyMasks(true);
+const static std::array<uint64_t, 64> bishopOccupancyMasks = generateOccupancyMasks(false);
+
 static int countBits(uint64_t num)
 {
     int count = 0;
@@ -197,7 +193,7 @@ static int countBits(uint64_t num)
     return count;
 }
 
-static std::array<int, 64> getNumRelevantBits(bool isRook)
+static const std::array<int, 64> getNumRelevantBits(bool isRook)
 {
     std::array<int, 64> relevantBits;
     for (int i = 0; i < 64; i++)
@@ -205,7 +201,10 @@ static std::array<int, 64> getNumRelevantBits(bool isRook)
     return relevantBits;
 }
 
-static std::vector<int> getBitsFromMask(uint64_t mask)
+const static std::array<int, 64> numRelevantBitsRook = getNumRelevantBits(true);
+const static std::array<int, 64> numRelevantBitsBishop = getNumRelevantBits(false);
+
+static const std::vector<int> getBitsFromMask(uint64_t mask)
 {
     std::vector<int> bits;
     for (int i = 0; i < 64; i++) if (mask & (1ULL << i)) bits.push_back(i);
@@ -213,7 +212,7 @@ static std::vector<int> getBitsFromMask(uint64_t mask)
 }
 
 // For a given occupancy mask, generate all blocker boards (subsets)
-static std::vector<uint64_t> generateBlockerSubsets(uint64_t occupancyMask)
+static const std::vector<uint64_t> generateBlockerSubsets(uint64_t occupancyMask)
 {
     std::vector<uint64_t> subsets;
     auto bits = getBitsFromMask(occupancyMask);
@@ -254,22 +253,15 @@ static std::array<uint64_t, 1ULL << 12> generateMoveMapAtSquare(int square, bool
 
 }
 
-static std::array<std::array<uint64_t, 1ULL << 12>, 64> generateMoveMap(bool isRook)
+static const std::array<std::array<uint64_t, 1ULL << 12>, 64> generateMoveMap(bool isRook)
 {
     std::array<std::array<uint64_t, 1ULL << 12>, 64> moves;
     for (int sq = 0; sq < 64; sq++) moves[sq] = (generateMoveMapAtSquare(sq, isRook));
     return moves;
 }
 
-void initMagicBitboards()
-{
-    rookOccupancyMasks = generateOccupancyMasks(true);
-    bishopOccupancyMasks = generateOccupancyMasks(false);
-    numRelevantBitsRook = getNumRelevantBits(true);
-    numRelevantBitsBishop = getNumRelevantBits(false);
-    rookMoveTable = generateMoveMap(true);
-    bishopMoveTable = generateMoveMap(false);
-}
+const static std::array<std::array<uint64_t, 1ULL << 12>, 64> rookMoveTable = generateMoveMap(true);
+const static std::array<std::array<uint64_t, 1ULL << 12>, 64> bishopMoveTable = generateMoveMap(false);
 
 uint64_t bishopMoves(int sq, uint64_t allPieces, uint64_t ownPieces)
 {

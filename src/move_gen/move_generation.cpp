@@ -1,8 +1,8 @@
-#include "board.hpp"
-#include "move.hpp"
-#include "magic_bitboards.hpp"
-#include "move_generation.hpp"
-#include "precomputed_moves.hpp"
+#include "move_gen/move_generation.hpp"
+#include "move_gen/move.hpp"
+#include "move_gen/magic_bitboards.hpp"
+#include "move_gen/precomputed_moves.hpp"
+#include "board/board.hpp"
 #include <vector>
 #include <cstdint>
 

@@ -1,13 +1,18 @@
 #pragma once
 
-#include "board.hpp"
-#include "move.hpp"
-#include "scored_move.hpp"
+#include "bot/transposition_table.hpp"
+#include "bot/move_ordering.hpp"
+#include "bot/scored_move.hpp"
+#include "bot/opening_book.hpp"
+#include "board/board.hpp"
+#include "move_gen/move.hpp"
+#include "interface/uci.hpp"
 #include <vector>
 #include <limits>
 #include <algorithm>
-#include <iostream>
 #include <string>
+#include <array>
+#include <iostream>
 
 static constexpr int MAX_EVAL = INT_MAX;
 static constexpr int MIN_EVAL = INT_MIN;

@@ -1,7 +1,7 @@
-#include "move_ordering.hpp"
-#include "scored_move.hpp"
-#include "transposition_table.hpp"
-#include "board.hpp"
+#include "bot/move_ordering.hpp"
+#include "bot/scored_move.hpp"
+#include "bot/transposition_table.hpp"
+#include "board/board.hpp"
 #include <vector>
 #include <array>
 #include <algorithm>

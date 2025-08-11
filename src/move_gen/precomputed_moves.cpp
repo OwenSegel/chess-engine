@@ -1,5 +1,5 @@
-#include "precomputed_moves.hpp"
-#include "magic_bitboards.hpp"
+#include "move_gen/precomputed_moves.hpp"
+#include "move_gen/magic_bitboards.hpp"
 #include <array>
 #include <cstdint>
 #include <algorithm>
@@ -7,14 +7,9 @@
 static constexpr std::array<int, 8> knightMoveOffsets = { -17, -15, -10, -6, 6, 10, 15, 17 };
 static constexpr std::array<int, 8> kingMoveOffsets = { -9, -8, -7, -1, 1, 7, 8, 9 };
 
-static std::array<uint64_t, 64> whiteDiagonalPawnMoveTable;
-static std::array<uint64_t, 64> blackDiagonalPawnMoveTable;
-static std::array<uint64_t, 64> knightMoveTable;
-static std::array<uint64_t, 64> kingMoveTable;
-
-std::array<uint64_t, 64> generateDiagonalPawnMoves(bool isWhite)
+const std::array<uint64_t, 64> generateDiagonalPawnMoves(bool isWhite)
 {
-    std::array<uint64_t, 64> moves;
+    std::array<uint64_t, 64> moves{};
     // pawns cannot be on first or last rank
     for (int sq = 0; sq < 8; sq++) moves[sq] = 0ULL;
     for (int sq = 8; sq < 56; sq++) moves[sq] = generateDiagonalPawnMovesAtSquare(isWhite, sq);
@@ -32,9 +27,9 @@ uint64_t generateDiagonalPawnMovesAtSquare(bool isWhite, int sq)
     return moves;
 }
 
-std::array<uint64_t, 64> generateKnightMoves()
+const std::array<uint64_t, 64> generateKnightMoves()
 {
-    std::array<uint64_t, 64> moves;
+    std::array<uint64_t, 64> moves{};
     for (int sq = 0; sq < 64; sq++) moves[sq] = generateKnightMovesAtSquare(sq);
     return moves;
 }
@@ -58,9 +53,9 @@ uint64_t generateKnightMovesAtSquare(int sq)
     return moves;
 }
 
-std::array<uint64_t, 64> generateKingMoves()
+const std::array<uint64_t, 64> generateKingMoves()
 {
-    std::array<uint64_t, 64> moves;
+    std::array<uint64_t, 64> moves{};
     for (int sq = 0; sq < 64; sq++) moves[sq] = generateKingMovesAtSquare(sq);
     return moves;
 }
@@ -91,6 +86,11 @@ uint64_t generateKingMovesAtSquare(int sq)
     return moves;
 }
 
+static const std::array<uint64_t, 64> whiteDiagonalPawnMoveTable = generateDiagonalPawnMoves(true);
+static const std::array<uint64_t, 64> blackDiagonalPawnMoveTable = generateDiagonalPawnMoves(false);
+static const std::array<uint64_t, 64> knightMoveTable = generateKnightMoves();
+static const std::array<uint64_t, 64> kingMoveTable = generateKingMoves();
+
 uint64_t diagPawnMoves(bool whiteTurn, int sq)
 {
     return whiteTurn ? whiteDiagonalPawnMoveTable[sq] : blackDiagonalPawnMoveTable[sq];
@@ -108,15 +108,6 @@ uint64_t pushPawnMoves(bool whiteTurn, int sq, uint64_t allPieces)
         if (rank == startingRank && (~allPieces & (1ULL << (sq+2*offset)))) moves |= 1ULL << (sq+2*offset);
     }
     return moves;
-}
-
-void precomputeMoves()
-{
-    initMagicBitboards();
-    whiteDiagonalPawnMoveTable = generateDiagonalPawnMoves(true);
-    blackDiagonalPawnMoveTable = generateDiagonalPawnMoves(false);
-    knightMoveTable = generateKnightMoves();
-    kingMoveTable = generateKingMoves();
 }
 
 uint64_t knightMoves(int sq)

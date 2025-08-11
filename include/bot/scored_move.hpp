@@ -1,6 +1,6 @@
 #pragma once
 
-#include "move.hpp"
+#include "move_gen/move.hpp"
 
 struct ScoredMove{
     int eval;

@@ -1,8 +1,4 @@
-#include "opening_book.hpp"
-#include "board.hpp"
-#include "move.hpp"
-#include "uci.hpp"
-#include <random>
+#include "bot/opening_book.hpp"
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -19,7 +15,6 @@ void parseOpeningBook(const std::string& filename)
         std::cerr << "Failed to open file.\n";
         return;
     }
-    // else std::cout << "File Opened\n";
 
     std::string line;
     std::string currentFEN;

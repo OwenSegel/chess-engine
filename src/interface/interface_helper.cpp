@@ -1,18 +1,18 @@
+#include "interface/interface_helper.hpp"
+#include "board/board.hpp"
+#include "move_gen/move.hpp"
 #include <iostream>
 #include <array>
 #include <cstdint>
 #include <vector>
-#include "interface_helper.hpp"
-#include "move.hpp"
-#include "board.hpp"
 
-static std::array<std::string, 12> unicodePieces =
+const static std::array<std::string, 12> unicodePieces =
 {
     "♟", "♞", "♝", "♜", "♛", "♚",   // white
     "♙", "♘", "♗", "♖", "♕", "♔"  // black
 };
 
-static std::array<std::string, 8> fileLetters =
+const static std::array<std::string, 8> fileLetters =
 {
     "a", "b", "c", "d", "e", "f", "g", "h"
 };
