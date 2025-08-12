@@ -5,6 +5,7 @@
 #include "bot/scored_move.hpp"
 #include "bot/transposition_table.hpp"
 #include "testing/perft.hpp"
+#include "testing/benchmarks.hpp"
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -206,11 +207,12 @@ void startSearch(std::istringstream& iss)
     }
 }
 
-size_t getMemoryUsageMB() {
+size_t getMemoryUsageMB()
+{
     struct rusage usage;
     getrusage(RUSAGE_SELF, &usage);
     // ru_maxrss is in kilobytes on Linux, bytes on macOS
-    return usage.ru_maxrss / (1024 * 1024);  // In MB (Linux)
+    return usage.ru_maxrss / (1024 * 1024);  // In MB (mac)
 }
 
 void uciLoop()
@@ -259,6 +261,13 @@ void uciLoop()
                 }
             }
         }
+        else if (token == "test") perftTest();
+        else if (token == "benchmark"){
+            std::string type;
+            iss >> type;
+            if (type == "perft") perftBenchmark();
+            else if (type == "bot") type = type; // placeholder
+        }
         else if (token == "fen") std::cout << board.generateFen() << "\n";
         else if (token == "f"){
             std::string fen;
@@ -283,11 +292,12 @@ void uciLoop()
             setStopSearch(true);
             if (searchThread.joinable()) searchThread.join();  // Wait for termination
         }
-        else if (token == "debugon") setDebug(true);
-        else if (token == "debugoff") setDebug(false);
+        else if (token == "debugon") { setDebug(true); setBenchmarkDebug(true); }
+        else if (token == "debugoff") { setDebug(false); setBenchmarkDebug(false); }
         else if (token == "memoryusage") std::cout << getMemoryUsageMB() << " MBs\n";
         else if (token == "print") printBoard(board.getBitboards());
         else if (token == "ply") std::cout << "Current Ply: " << board.getPly() << "\n";
         else if (token == "quit") break;
+        else std::cout << "Unknown Command\n";
     }
 }

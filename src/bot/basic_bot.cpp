@@ -15,7 +15,7 @@
 
 static TranspositionTable tt;
 static std::atomic<bool> stopSearch;
-static bool debugMode = true;
+static bool debugMode = false;
 static int nodeCount = 0;
 
 static constexpr int ASPIRATION_MARGIN = 20;
@@ -265,8 +265,8 @@ int negamax(Board& board, int depth, int alpha, int beta, int ply)
 
     if (moves.empty()) return inCheck ? -MATE_SCORE + ply + 1 : 0;
 
-    // if (depth == 0) return quiescence(board, alpha, beta, ply);
-    if (depth == 0) return evaluate(board);
+    if (depth == 0) return quiescence(board, alpha, beta, ply);
+    // if (depth == 0) return evaluate(board);
 
     orderMoves(moves, board);
 

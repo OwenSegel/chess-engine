@@ -10,7 +10,10 @@
 
 uint64_t perft(Board& board, int depth)
 {
-    if (depth == 0) return 1;
+    if (depth == 0){
+        if (board.inMate(board.turn())) counts[5]++;;
+        return 1;
+    }
 
     std::vector<Move> moves;
     moves.reserve(40);
@@ -18,13 +21,13 @@ uint64_t perft(Board& board, int depth)
     uint64_t nodes = 0;
     for (Move move : moves){
         if (depth == 1){
-            // castling was being counted as a capture because move.to was 0
-            if (move.isShortCastle() || move.isLongCastle()) moveTypes[2]++;
+            if (board.isCheck(move)) counts[4]++;
+            if (move.isShortCastle() || move.isLongCastle()) counts[2]++;
             else{
-                if (move.isEnPassant()) { moveTypes[0]++; moveTypes[1]++; }            
-                else if (move.isPromotion()) moveTypes[3]++;
+                if (move.isEnPassant()) { counts[0]++; counts[1]++; }            
+                else if (move.isPromotion()) counts[3]++;
                 int pieceToCapture = board.pieceAt(move.to());
-                if (pieceToCapture != -1) moveTypes[0]++;
+                if (pieceToCapture != -1) counts[0]++;
             }
         }
         Undo undo;
@@ -39,6 +42,7 @@ uint64_t perft(Board& board, int depth)
 
 uint64_t perftCount(Board& board, int depth)
 {
+
     totalNodes++;
     if (depth == 0) return 1;
 
@@ -57,25 +61,21 @@ uint64_t perftCount(Board& board, int depth)
 
 }
 
-// returns NPS as double
-double benchmarkPerft(const std::string& fen, int depth)
+// returns NPS
+double perftNPS(Board b, int depth)
 {
-    Board board(fen);
-    // printBoard(board.getBitboards());
     totalNodes = 0;
-
     auto start = std::chrono::high_resolution_clock::now();
-    uint64_t nodes = perftCount(board, depth);
+    perftCount(b, depth);
     auto end = std::chrono::high_resolution_clock::now();
-
     std::chrono::duration<double> elapsed = end - start;
-    return totalNodes / elapsed.count();
+    double nps = totalNodes/elapsed.count();
+    return nps;
 }
 
-bool perftCheck(const std::string& fen, int depth, int expectedNodes, int captures, int eps, int castles, int promos)
+std::array<int, 6> perftTest(Board b, int depth)
 {
-    Board board(fen);
-    uint64_t nodes = perft(board, depth);
-    return expectedNodes == nodes && moveTypes[0] == captures && moveTypes[1] == eps
-                                  && moveTypes[2] == castles && moveTypes[3] == promos;
+    counts.fill(0);
+    perft(b, depth);
+    return counts;
 }

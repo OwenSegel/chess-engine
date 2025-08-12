@@ -316,6 +316,7 @@ bool Board::inCheck(bool turn) const
     return isSquareAttacked(*this, !turn, kingSq);
 }
 
+// wrong if turn != whiteTurn
 bool Board::inMate(bool turn)
 {
     std::vector<Move> moves;

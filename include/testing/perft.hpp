@@ -9,13 +9,9 @@
 #include <chrono>
 #include <string>
 
-// captures - 0
-// ep - 1
-// castles - 2
-// promos - 3
-static std::array<uint64_t, 4> moveTypes;
 static uint64_t totalNodes = 0;
+static std::array<int, 6> counts;
 
 uint64_t perftCount(Board& board, int depth);
-double benchmarkPerft(const std::string& fen, int depth);
-bool perftCheck(const std::string& fen, int depth, int expectedNodes, int captures, int eps, int castles, int promos);
+double perftNPS(Board b, int depth);
+std::array<int, 6> perftTest(Board b, int depth);
