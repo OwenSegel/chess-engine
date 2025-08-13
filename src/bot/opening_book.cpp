@@ -6,14 +6,13 @@
 #include <vector>
 #include <unordered_map>
 
-static std::unordered_map<std::string, std::pair<std::string, float>> book;
-
-void parseOpeningBook(const std::string& filename)
+std::unordered_map<std::string, std::pair<std::string, float>> parseOpeningBook(const std::string& filename)
 {
+    std::unordered_map<std::string, std::pair<std::string, float>> localBook;
     std::ifstream file(filename);
     if (!file) {
         std::cerr << "Failed to open file.\n";
-        return;
+        return localBook;
     }
 
     std::string line;
@@ -35,7 +34,7 @@ void parseOpeningBook(const std::string& filename)
                                                   return a.second < b.second;
                                               });
                 float prob = static_cast<float>(best.second) / total;
-                book[currentFEN] = {best.first, prob};
+                localBook[currentFEN] = {best.first, prob};
                 tempMoves.clear();
             }
 
@@ -59,11 +58,12 @@ void parseOpeningBook(const std::string& filename)
                                           return a.second < b.second;
                                       });
         float prob = static_cast<float>(best.second) / total;
-        book[currentFEN] = {best.first, prob};
+        localBook[currentFEN] = {best.first, prob};
     }
+    return localBook;
 }
 
-void initBook() { parseOpeningBook("books/book.txt"); }
+static const std::unordered_map<std::string, std::pair<std::string, float>> book = parseOpeningBook("books/book.txt");
 
 bool isPosInBook(const std::string& fen) { return book.find(fen) != book.end(); }
 

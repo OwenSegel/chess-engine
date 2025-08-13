@@ -5,11 +5,6 @@
 
 int main()
 {
-
-    // precomputeMoves();
-    // generateZobristNumbers();
-    initBook();
-
     uciLoop();
     return 0;
 }
