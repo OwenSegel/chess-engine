@@ -177,9 +177,7 @@ static uint64_t computeBishopAttacks(int sq, uint64_t blockers)
 static const std::array<uint64_t, 64> generateOccupancyMasks(bool isRook)
 {
     std::array<uint64_t, 64> occupancyMasks;
-    for (int sq = 0; sq < 64; sq++){
-        occupancyMasks[sq] = isRook ? generateRookOccupancyMask(sq) : generateBishopOccupancyMask(sq);
-    }
+    for (int sq = 0; sq < 64; sq++) occupancyMasks[sq] = isRook ? generateRookOccupancyMask(sq) : generateBishopOccupancyMask(sq);
     return occupancyMasks;
 }
 

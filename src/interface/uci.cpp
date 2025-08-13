@@ -261,7 +261,7 @@ void uciLoop()
                 }
             }
         }
-        else if (token == "test") perftTest();
+        else if (token == "test") { perftTest(); repetitionTest(); }
         else if (token == "benchmark"){
             std::string type;
             iss >> type;

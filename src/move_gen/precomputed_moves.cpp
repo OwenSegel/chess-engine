@@ -86,16 +86,27 @@ uint64_t generateKingMovesAtSquare(int sq)
     return moves;
 }
 
+static const std::array<uint64_t, 64> whitePushPawnMoveTable = generateDiagonalPawnMoves(true);
+static const std::array<uint64_t, 64> blackPushPawnMoveTable = generateDiagonalPawnMoves(true);
 static const std::array<uint64_t, 64> whiteDiagonalPawnMoveTable = generateDiagonalPawnMoves(true);
 static const std::array<uint64_t, 64> blackDiagonalPawnMoveTable = generateDiagonalPawnMoves(false);
 static const std::array<uint64_t, 64> knightMoveTable = generateKnightMoves();
 static const std::array<uint64_t, 64> kingMoveTable = generateKingMoves();
 
-uint64_t diagPawnMoves(bool whiteTurn, int sq)
-{
-    return whiteTurn ? whiteDiagonalPawnMoveTable[sq] : blackDiagonalPawnMoveTable[sq];
-}
+// uint64_t pushPawnMoves(bool whiteTurn, int sq, uint64_t allPieces)
+// {
+//     uint64_t moves = 0ULL;
+//     int offset = whiteTurn ? 8 : -8;
+//     int rank = sq >> 3;
+//     int startingRank = whiteTurn ? 1: 6;
 
+//     if (~allPieces & (1ULL << (sq + offset))){
+//         moves |= 1ULL << (sq+offset);
+//         if (rank == startingRank && (~allPieces & (1ULL << (sq+2*offset)))) moves |= 1ULL << (sq+2*offset);
+//     }
+//     return moves;
+// }
+// change in future
 uint64_t pushPawnMoves(bool whiteTurn, int sq, uint64_t allPieces)
 {
     uint64_t moves = 0ULL;
@@ -110,12 +121,6 @@ uint64_t pushPawnMoves(bool whiteTurn, int sq, uint64_t allPieces)
     return moves;
 }
 
-uint64_t knightMoves(int sq)
-{
-    return knightMoveTable[sq];
-}
-
-uint64_t kingMoves(int sq)
-{
-    return kingMoveTable[sq];
-}
+uint64_t diagPawnMoves(bool whiteTurn, int sq) { return whiteTurn ? whiteDiagonalPawnMoveTable[sq] : blackDiagonalPawnMoveTable[sq]; }
+uint64_t knightMoves(int sq) { return knightMoveTable[sq]; }
+uint64_t kingMoves(int sq) { return kingMoveTable[sq]; }

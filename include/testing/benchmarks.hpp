@@ -4,3 +4,4 @@
 void setBenchmarkDebug(bool b);
 void perftTest();
 void perftBenchmark();
+void repetitionTest();

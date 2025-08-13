@@ -6,7 +6,6 @@
 #include <vector>
 #include <cstdint>
 
-
 // Squares that must be empty for castling (white)
 static constexpr uint64_t whiteShortCastleEmptyMask = (1ULL << 5) | (1ULL << 6);   // f1, g1
 static constexpr uint64_t whiteLongCastleEmptyMask = (1ULL << 1) | (1ULL << 2) | (1ULL << 3); // b1, c1, d1
@@ -72,22 +71,13 @@ void generateMoves(const Board& board, bool turn, std::vector<Move>& allMoves)
         generateBitboardMoves(from, 0, movesMask, allMoves);
     }
 
-    // knights
     FOR_EACH_BIT(bitboards[add+1], from) generateBitboardMoves(from, 1, knightMoves(from) & ~ownPieces, allMoves);
-
-    // bishops
     FOR_EACH_BIT(bitboards[add+2], from) generateBitboardMoves(from, 2, bishopMoves(from, allPieces, ownPieces), allMoves);
-
-    // rooks
     FOR_EACH_BIT(bitboards[add+3], from) generateBitboardMoves(from, 3, rookMoves(from, allPieces, ownPieces), allMoves);
-
-    // queens
     FOR_EACH_BIT(bitboards[add+4], from) generateBitboardMoves(from, 4, bishopMoves(from, allPieces, ownPieces) | rookMoves(from, allPieces, ownPieces), allMoves);
 
-    // only one king per side
     if (bitboards[add+5]){
         int to = __builtin_ctzll(bitboards[add+5]);
-    
         generateBitboardMoves(to, 5, kingMoves(to) & ~ownPieces, allMoves);
         castlingMoves(allPieces, turn, canCastleShort, canCastleLong, allMoves);
     }
@@ -118,8 +108,6 @@ void generateCaptures(const Board& board, bool turn, std::vector<Move>& allMoves
         // remove promo moves from all moves
         movesMask &= ~promotionRankMask;
         generateBitboardMoves(from, 0, movesMask, allMoves);
-
-        // f 3r1kn1/1p1b4/p2P3p/qP2p1NP/2Pb2Pn/1R6/2Q1B3/2B4K b - - 0 35
 
     }
 

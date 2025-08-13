@@ -419,7 +419,6 @@ void Board::createUndo(Undo& undo)
     undo.canCastleLongWhite  = canCastleLongWhite_;
     undo.canCastleShortBlack = canCastleShortBlack_;
     undo.canCastleLongBlack  = canCastleLongBlack_;
-    // undo.halfMoveClock = halfmoveClock;
 }
 
 // returns index of captured piece
