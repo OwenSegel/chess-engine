@@ -7,7 +7,7 @@ int main()
 {
 
     // precomputeMoves();
-    generateZobristNumbers();
+    // generateZobristNumbers();
     initBook();
 
     uciLoop();

@@ -428,7 +428,6 @@ int Board::makeMove(const Move& move)
     int savedEPsquare = epSquare;
     epSquare = -1;
     int capturedPiece = -1;
-    // halfmoveClock++;
 
     switch (move.type()){
         case Move::Type::ShortCastle: castle(afterShortCastleKingIdx, beforeShortCastleRookIdx, afterShortCastleRookIdx); break;

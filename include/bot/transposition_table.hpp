@@ -48,5 +48,3 @@ class TranspositionTable
 };
 
 uint64_t generateZobristKey(const Board& board);
-uint64_t getZobristSizeToMove();
-void generateZobristNumbers();

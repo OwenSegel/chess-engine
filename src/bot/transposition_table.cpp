@@ -45,10 +45,41 @@ void TranspositionTable::putEntry(uint64_t zk, int e, int depth, int flag, Move 
     }
 }
 
-static std::array<uint64_t, 13 * 64> zobristTable;
-static uint64_t zobristSideToMove;
-static uint64_t zobristCastlingRights[16];
-static uint64_t zobristEnPassantFile[8];
+std::array<uint64_t, 13 * 64> generateZobristTable()
+{
+    std::array<uint64_t, 13 * 64> table;
+    std::mt19937_64 rng(std::random_device{}());
+    std::uniform_int_distribution<uint64_t> dist;
+    for (int piece = 1; piece <= 12; piece++) for (int sq = 0; sq < 64; sq++) table[piece * 64 + sq] = dist(rng); // set 0-63 to 0
+    return table;
+}
+uint64_t rand64Bit()
+{
+    std::mt19937_64 rng(std::random_device{}());
+    std::uniform_int_distribution<uint64_t> dist;
+    return dist(rng);
+}
+std::array<uint64_t, 16> generateCastlingRightsTable()
+{
+    std::array<uint64_t, 16> table;
+    std::mt19937_64 rng(std::random_device{}());
+    std::uniform_int_distribution<uint64_t> dist;
+    for (int i = 0; i < 16; i++) table[i] = dist(rng); // set 0-63 to 0
+    return table;
+}
+std::array<uint64_t, 8> generateEPFileTable()
+{
+    std::array<uint64_t, 8> table;
+    std::mt19937_64 rng(std::random_device{}());
+    std::uniform_int_distribution<uint64_t> dist;
+    for (int i = 0; i < 8; i++) table[i] = dist(rng); // set 0-63 to 0
+    return table;
+}
+
+static const std::array<uint64_t, 13 * 64> zobristTable = generateZobristTable();
+static const uint64_t zobristSideToMove = rand64Bit();
+static const std::array<uint64_t, 16> zobristCastlingRights = generateCastlingRightsTable();
+static const std::array<uint64_t, 8> zobristEnPassantFile = generateEPFileTable();
 
 uint64_t generateZobristKey(const Board& board)
 {
@@ -68,28 +99,3 @@ uint64_t generateZobristKey(const Board& board)
 
     return key;
 }
-
-void generateZobristNumbers()
-{
-    std::mt19937_64 rng(std::random_device{}());
-    std::uniform_int_distribution<uint64_t> dist;
-
-    // Generate random numbers for WHITE pieces on squares
-    for (int piece = 1; piece <= 6; piece++){
-        for (int sq = 0; sq < 64; sq++){
-            uint64_t val = dist(rng);
-            zobristTable[piece * 64 + sq] = val;
-
-            // For BLACK piece, assign mirrored square same value
-            int mirroredSq = sq ^ 56;
-            int blackPiece = piece + 6;
-            zobristTable[blackPiece * 64 + mirroredSq] = val;
-        }
-    }
-
-    zobristSideToMove = dist(rng);
-    for (int i = 0; i < 16; i++) zobristCastlingRights[i] = dist(rng);
-    for (int i = 0; i < 8; i++) zobristEnPassantFile[i] = dist(rng);
-}
-
-uint64_t getZobristSizeToMove() { return zobristSideToMove; }
