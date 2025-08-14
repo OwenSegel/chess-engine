@@ -45,38 +45,44 @@ void TranspositionTable::putEntry(uint64_t zk, int e, int depth, int flag, Move 
     }
 }
 
-std::array<uint64_t, 13 * 64> generateZobristTable()
+std::mt19937_64& getRNG()
 {
-    std::array<uint64_t, 13 * 64> table;
-    std::mt19937_64 rng(std::random_device{}());
+    static std::mt19937_64 rng(std::random_device{}());
+    return rng;
+}
+
+std::array<uint64_t, 12 * 64> generateZobristTable()
+{
+    std::array<uint64_t, 12 * 64> table;
+    auto rng = getRNG();
     std::uniform_int_distribution<uint64_t> dist;
-    for (int piece = 1; piece <= 12; piece++) for (int sq = 0; sq < 64; sq++) table[piece * 64 + sq] = dist(rng); // set 0-63 to 0
+    for (int piece = 0; piece < 12; piece++) for (int sq = 0; sq < 64; sq++) table[piece * 64 + sq] = dist(rng);
     return table;
 }
 uint64_t rand64Bit()
 {
-    std::mt19937_64 rng(std::random_device{}());
+    auto rng = getRNG();
     std::uniform_int_distribution<uint64_t> dist;
     return dist(rng);
 }
 std::array<uint64_t, 16> generateCastlingRightsTable()
 {
     std::array<uint64_t, 16> table;
-    std::mt19937_64 rng(std::random_device{}());
+    auto rng = getRNG();
     std::uniform_int_distribution<uint64_t> dist;
-    for (int i = 0; i < 16; i++) table[i] = dist(rng); // set 0-63 to 0
+    for (int i = 0; i < 16; i++) table[i] = dist(rng);
     return table;
 }
 std::array<uint64_t, 8> generateEPFileTable()
 {
     std::array<uint64_t, 8> table;
-    std::mt19937_64 rng(std::random_device{}());
+    auto rng = getRNG();
     std::uniform_int_distribution<uint64_t> dist;
-    for (int i = 0; i < 8; i++) table[i] = dist(rng); // set 0-63 to 0
+    for (int i = 0; i < 8; i++) table[i] = dist(rng);
     return table;
 }
 
-static const std::array<uint64_t, 13 * 64> zobristTable = generateZobristTable();
+static const std::array<uint64_t, 12 * 64> zobristTable = generateZobristTable();
 static const uint64_t zobristSideToMove = rand64Bit();
 static const std::array<uint64_t, 16> zobristCastlingRights = generateCastlingRightsTable();
 static const std::array<uint64_t, 8> zobristEnPassantFile = generateEPFileTable();
@@ -84,9 +90,8 @@ static const std::array<uint64_t, 8> zobristEnPassantFile = generateEPFileTable(
 uint64_t generateZobristKey(const Board& board)
 {
 
-    const std::array<int, 64>& pieceArr = board.getPieceAtArray();
     uint64_t key = 0;
-    for (int square = 0; square < 64; square++) key ^= zobristTable[(pieceArr[square] + 1) * 64 + square];
+    for (int square = 0; square < 64; square++) key ^= board.pieceAt(square) == -1 ? 0 : zobristTable[board.pieceAt(square) * 64 + square];
 
     if (board.turn()) key ^= zobristSideToMove;
 

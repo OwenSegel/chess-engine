@@ -60,7 +60,8 @@ Board::Board()
 
     whiteTurn = true;
     initPieceAtSquare();
-    prevPositions[generateZobristKey(*this)]++;
+    currentZK = generateZobristKey(*this);
+    prevPositions[currentZK]++;
     ply = 0;
 
 }
@@ -107,7 +108,8 @@ Board::Board(std::string fen)
         epSquare = -1;
     }
     initPieceAtSquare();
-    prevPositions[generateZobristKey(*this)]++;
+    currentZK = generateZobristKey(*this);
+    prevPositions[currentZK]++;
     ply = 0;
 }
 
@@ -243,6 +245,7 @@ void Board::flipSides()
 
 void Board::legalMoves(std::vector<Move>& moves)
 {
+    moves.reserve(218);
     generateMoves(*this, whiteTurn, moves);
     checkLegalMoves(moves);
 }
@@ -268,12 +271,12 @@ void Board::checkLegalMoves(std::vector<Move>& moves)
         undo.canCastleLongWhite  = canCastleLongWhite_;
         undo.canCastleShortBlack = canCastleShortBlack_;
         undo.canCastleLongBlack  = canCastleLongBlack_;
-        undo.capturedPiece = makeMove(move);
+        undo.capturedPiece = bareMakeMove(move);
 
         int kingSq = findKing(!whiteTurn);
         bool kingAttacked = isSquareAttacked(*this, whiteTurn, kingSq);
 
-        unmakeMove(move, undo);
+        bareUnmakeMove(move, undo);
         return kingAttacked;
 
     }), moves.end());
@@ -296,12 +299,12 @@ bool Board::isCheck(const Move& move)
     undo.canCastleLongWhite  = canCastleLongWhite_;
     undo.canCastleShortBlack = canCastleShortBlack_;
     undo.canCastleLongBlack  = canCastleLongBlack_;
-    undo.capturedPiece = makeMove(move);
+    undo.capturedPiece = bareMakeMove(move);
 
     int kingSq = findKing(whiteTurn);
     bool kingAttacked = isSquareAttacked(*this, !whiteTurn, kingSq);
 
-    unmakeMove(move, undo);
+    bareUnmakeMove(move, undo);
     return kingAttacked;
 }
 
@@ -367,7 +370,7 @@ bool Board::isInsufficientMaterial() const
     return false;
 }
 
-bool Board::isDrawByRepetition() { return prevPositions[generateZobristKey(*this)] >= 3; }
+bool Board::isDrawByRepetition() { return prevPositions[currentZK] >= 3; }
 
 // bool Board::is50MoveRule() const
 // {
@@ -388,7 +391,7 @@ bool Board::isGameOver()
     return moves.size() == 0 || isInsufficientMaterial() || isDrawByRepetition();
 }
 
-int Board::repNum() { return prevPositions[generateZobristKey(*this)]; }
+int Board::repNum() { return prevPositions[currentZK]; }
 
 int Board::findKing(bool whiteKing) const
 {
@@ -412,17 +415,30 @@ bool Board::isEndgame() const
 
 void Board::nullMove() { whiteTurn = !whiteTurn; }
 
-void Board::createUndo(Undo& undo)
+void Board::makeMove(const Move& move, Undo& undo)
 {
     undo.epSquare = epSquare;
     undo.canCastleShortWhite = canCastleShortWhite_;
     undo.canCastleLongWhite  = canCastleLongWhite_;
     undo.canCastleShortBlack = canCastleShortBlack_;
     undo.canCastleLongBlack  = canCastleLongBlack_;
+    undo.capturedPiece = bareMakeMove(move);
+    currentZK = generateZobristKey(*this);
+    prevPositions[currentZK]++;
+}
+
+void Board::makeMoveNoRepetition(const Move& move, Undo& undo)
+{
+    undo.epSquare = epSquare;
+    undo.canCastleShortWhite = canCastleShortWhite_;
+    undo.canCastleLongWhite  = canCastleLongWhite_;
+    undo.canCastleShortBlack = canCastleShortBlack_;
+    undo.canCastleLongBlack  = canCastleLongBlack_;
+    undo.capturedPiece = bareMakeMove(move);
 }
 
 // returns index of captured piece
-int Board::makeMove(const Move& move)
+int Board::bareMakeMove(const Move& move)
 {
 
     int savedEPsquare = epSquare;
@@ -523,12 +539,14 @@ int Board::promote(int from, int to, int promoPiece)
     return pieceToTakeIdx;
 }
 
-void Board::updatePrevPosition(bool isMake)
+void Board::unmakeMove(const Move& move, const Undo& undo)
 {
-    isMake ? prevPositions[generateZobristKey(*this)]++ : prevPositions[generateZobristKey(*this)]--;
+    bareUnmakeMove(move, undo);
+    prevPositions[currentZK]--;
+    currentZK = generateZobristKey(*this); // implement Undo tracking later
 }
 
-void Board::unmakeMove(const Move& move, const Undo& undo)
+void Board::bareUnmakeMove(const Move& move, const Undo& undo)
 {
 
     ply--;
@@ -685,6 +703,7 @@ int Board::countPieces() const
 }
 int Board::getPly() const { return ply; }
 const std::array<int, 64>& Board::getPieceAtArray() const { return pieceAtSquare; }
+uint64_t Board::getKey() const { return currentZK; }
 bool Board::canCastleShortWhite() const { return canCastleShortWhite_; }
 bool Board::canCastleLongWhite() const { return canCastleLongWhite_; }
 bool Board::canCastleShortBlack() const { return canCastleShortBlack_; }

@@ -1,13 +1,22 @@
 #include "testing/benchmarks.hpp"
 #include "testing/perft.hpp"
 #include "board/board.hpp"
+#include "board/board.hpp"
+#include <stack>
+#include <random>
+
+int randInRange(int min, int max){
+    static std::mt19937 rng(std::random_device{}()); // seeded once
+    std::uniform_int_distribution<int> dist(min, max);
+    return dist(rng);
+}
 
 // for perft
 // taken from https://www.chessprogramming.org/Perft_Results
-int numPerftTests = 5;
-int numPerftBenchmarks = 7;
-std::array<Board, 7> perftBoards = {
-    Board("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"),
+static constexpr int numPerftTests = 5;
+static constexpr int numPerftBenchmarks = 7;
+static const std::array<Board, 7> perftBoards = {
+    Board(),
     Board("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"),
     Board("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1"),
 
@@ -18,7 +27,7 @@ std::array<Board, 7> perftBoards = {
     Board("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8"),
     Board("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10")
 };
-std::array<std::array<std::array<int, 6>, 5>, 5> expectedOutcomes = {
+static constexpr std::array<std::array<std::array<int, 6>, 5>, 5> expectedOutcomes = {
     std::array<std::array<int, 6>, 5>{
         std::array<int, 6>{     0,   0, 0, 0,     0,   0},
         std::array<int, 6>{     0,   0, 0, 0,     0,   0},
@@ -55,10 +64,15 @@ std::array<std::array<std::array<int, 6>, 5>, 5> expectedOutcomes = {
         std::array<int, 6>{ 2046173, 6512,    0, 329464, 200568, 50562}
     }
 };
-
-std::array<int, 5> maxTestDepths = {5, 4, 5, 4, 4};
-std::array<int, 7> maxBenchmarkDepths = {6, 5, 7, 5, 5, 5, 5};
+static constexpr std::array<int, 5> maxTestDepths = {5, 4, 5, 4, 4};
+static constexpr std::array<int, 7> maxBenchmarkDepths = {6, 5, 7, 5, 5, 5, 5};
 static bool debug = false;
+static constexpr int numRepetitionTests = 10000;
+static constexpr int numUndoTests = 100000;
+static constexpr int minMoves = 3;
+static constexpr int moveRange = 5;
+int numFalse = 0;
+int numTrue = 0;
 
 bool isIdentical(std::array<int, 6> a, std::array<int, 6> b)
 {
@@ -99,7 +113,7 @@ void perftTest()
     }
 
     std::cout << "RESULT -";
-    if (passed) std::cout << " PASSED\n\n";
+    if (passed) std::cout << " PASS\n\n";
     else std::cout << " FAILED\n\n";
 
 }
@@ -110,11 +124,6 @@ void perftBenchmark()
     double nps = totalNPS / numPerftBenchmarks;
     std::cout << "\nAVERAGE NPS: " << nps << "\n\n";
 }
-
-int minMoves = 3;
-int moveRange = 5;
-
-// returns true if game is over
 bool generateRandomPosition(Board& board)
 {
     std::mt19937 rng(static_cast<unsigned>(std::time(nullptr)));
@@ -124,52 +133,93 @@ bool generateRandomPosition(Board& board)
 
     for(int ply = 0; ply < totalPlies; ply++){
         std::vector<Move> moves;
+        moves.reserve(40);
         board.legalMoves(moves);
 
         if (moves.empty()) return true;
 
         std::uniform_int_distribution<int> moveIndexDist(0, static_cast<int>(moves.size()) - 1);
         int choice = moveIndexDist(rng);
-        board.makeMove(moves[choice]);
+        Undo u;
+        board.makeMove(moves[choice], u);
     }
     if (board.isGameOver()) return true;
     return false;
 }
-
 bool testRepetion(Board& pos)
 {
     // fen more accurate than zobrist
-    std::unordered_map<std::string, int> positionCount;
-    positionCount[pos.generateFen()]++;
-    
+    // std::unordered_map<std::string, int> positionCount;
+    std::unordered_map<uint64_t, int> positionCount;
+    positionCount[generateZobristKey(pos)]++;
+    int randDepth = randInRange(3, 100);
+    int depth = 0;
+
     while (!pos.isGameOver()){
+        depth++;
         std::vector<Move> moves;
         moves.reserve(40);
         pos.legalMoves(moves);
         if (moves.size() == 0) return false;
-        pos.makeMove(moves[0]); // draw by repetition more often
-        pos.updatePrevPosition(true);
-        positionCount[pos.generateFen()]++;
-        if (positionCount[pos.generateFen()] == 3) return true;
+        Undo u;
+        int moveIdx = (randDepth > depth || randInRange(0,100)<50) ? randInRange(0, moves.size()-1) : 0; // after x rand moves, make move[0] z% of time for more often repetition
+        pos.makeMove(moves[moveIdx], u); // draw by repetition more often
+        // std::string fen = pos.generateFen();
+        uint64_t key = generateZobristKey(pos);
+        positionCount[key]++;
+        if (positionCount[key] == 3) return true;
     }
 
     // Check if currentPos occurs at least 3 times
-    return positionCount[pos.generateFen()] == 3;
+    return positionCount[generateZobristKey(pos)] == 3;
 }
-
-int numRepetitionTests = 1000;
 void repetitionTest()
 {
+    numTrue = 0;
+    numFalse = 0;
     std::cout << "REPETITION TEST START\n";
     for (int testNum = 0; testNum < numRepetitionTests; testNum++){
+        Board b;
+        bool expected = testRepetion(b);
+        expected ? numTrue++ : numFalse++;
+        if (expected != b.isDrawByRepetition())
+        { std::cout << "RESULT - FAIL\n\n"; return; }
+    }
+    std::cout << "RESULT - PASS\n\n";
+}
+void undoTest()
+{
+    std::cout << "UNDO TEST START\n";
+    for (int testNum = 0; testNum < numRepetitionTests; testNum++){
+        std::stack<Undo> undoStack;
+        std::stack<Move> moveStack;
+        int depth = randInRange(1, 100);
         Board b;
         bool isValidPos = false;
         while (!isValidPos){
             b = Board();
             isValidPos = !generateRandomPosition(b);
         }
-        bool expected = testRepetion(b);
-        if (expected != b.isDrawByRepetition()) { std::cout << "RESULT - FAIL\n\n"; return; }
+        Board clone = b;
+        for (int d = 0; d < depth; d++){
+            std::vector<Move> moves;
+            b.legalMoves(moves);
+            if (moves.size() == 0) break;
+            Undo u;
+            Move m = moves[randInRange(0, moves.size() - 1)];
+            b.makeMove(m, u);
+            undoStack.push(u);
+            moveStack.push(m);
+        }
+        while (!undoStack.empty()){
+            Undo u = undoStack.top();
+            Move m = moveStack.top();
+            undoStack.pop();
+            moveStack.pop();
+            b.unmakeMove(m, u);
+        }
+        // fen easy comparison
+        if (clone.generateFen() != b.generateFen()) { std::cout << "RESULT - FAIL\n\n"; return; }
     }
     std::cout << "RESULT - PASS\n\n";
 }

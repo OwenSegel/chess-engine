@@ -184,7 +184,7 @@ int quiescence(Board& board, int alpha, int beta, int ply)
         return stand_pat;
     }
 
-    uint64_t key = generateZobristKey(board);
+    uint64_t key = board.getKey();
 
     if (TTEntry* entry = tt.getEntry(key)){
         if (entry->depth() == 0){
@@ -200,13 +200,10 @@ int quiescence(Board& board, int alpha, int beta, int ply)
     for (const Move& move : moves){
 
         Undo undo;
-        board.createUndo(undo);
-        undo.capturedPiece = board.makeMove(move);
-        board.updatePrevPosition(true);
+        board.makeMove(move, undo);
 
         int score = -quiescence(board, -beta, -alpha, ply + 1);
 
-        board.updatePrevPosition(false);
         board.unmakeMove(move, undo);
 
         if (score > bestScore){ bestScore = score; bestMove = move; } 
@@ -248,7 +245,8 @@ int negamax(Board& board, int depth, int alpha, int beta, int ply)
     }
 
     int originalAlpha = alpha;
-    uint64_t key = generateZobristKey(board);
+    // uint64_t key = generateZobristKey(board);
+    uint64_t key = board.getKey();
 
     if (TTEntry* entry = tt.getEntry(key)){
         if (entry->depth() >= depth){
@@ -277,9 +275,7 @@ int negamax(Board& board, int depth, int alpha, int beta, int ply)
     for (const Move& move : moves){
         moveIdx++;
         Undo undo;
-        board.createUndo(undo);
-        undo.capturedPiece = board.makeMove(move);
-        board.updatePrevPosition(true);
+        board.makeMove(move, undo);
 
         int eval = MIN_EVAL;
         int newDepth = depth - 1;
@@ -301,7 +297,6 @@ int negamax(Board& board, int depth, int alpha, int beta, int ply)
         // else eval = -negamax(board, newDepth, -beta, -alpha, ply + 1);
         eval = -negamax(board, newDepth, -beta, -alpha, ply + 1);
 
-        board.updatePrevPosition(false);
         board.unmakeMove(move, undo);
 
         if (eval > bestEval) { bestMove = move; bestEval = eval; }
@@ -348,10 +343,8 @@ ScoredMove iterativeDeepening(Board& board, int maxDepth)
         for (const ScoredMove& sm : thisOrder){
 
             Undo undo;
-            board.createUndo(undo);
-            undo.capturedPiece = board.makeMove(sm.move);
+            board.makeMove(sm.move, undo);
             tt.removeEntry(board); // repetition detection fix
-            board.updatePrevPosition(true);
 
             int alpha = bestMove.eval - ASPIRATION_MARGIN;
             int beta = bestMove.eval + ASPIRATION_MARGIN;
@@ -359,7 +352,6 @@ ScoredMove iterativeDeepening(Board& board, int maxDepth)
 
             if (eval <= alpha || eval >= beta) eval = -negamax(board, depth - 1, MIN_EVAL, MAX_EVAL, 1);
 
-            board.updatePrevPosition(false);
             board.unmakeMove(sm.move, undo);
 
             if (move0) { bestMove = ScoredMove(eval, sm.move); move0 = false; }

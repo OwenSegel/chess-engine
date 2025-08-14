@@ -16,6 +16,7 @@ class Board
         std::array<uint64_t, 12> bitboards;
         std::array<int, 64> pieceAtSquare;
         std::unordered_map<uint64_t, int> prevPositions;
+        uint64_t currentZK;
         // int halfmoveClock; // 50 move rule (pawn move or capture)
         int ply;
         int epSquare;
@@ -52,13 +53,14 @@ class Board
         int findKing(bool whiteKing) const;
         bool isEndgame() const;
         void nullMove();
-        void createUndo(Undo& undo);
-        int makeMove(const Move& move);
+        void makeMove(const Move& move, Undo& undo);
+        void makeMoveNoRepetition(const Move& move, Undo& undo);
+        int bareMakeMove(const Move& move);
         void castle(int afterCastleKingIdx, int beforeCastleRookIdx, int afterCastleRookIdx);
         void enPassant(int sqFrom, int enPassantSquare);
         int promote(int from, int to, int promoPiece);
-        void updatePrevPosition(bool isMake);
         void unmakeMove(const Move& move, const Undo& undo);
+        void bareUnmakeMove(const Move& move, const Undo& undo);
         void uncastle(int kingFrom, int kingTo, int rookFrom, int rookTo);
         void unEnPassant(int from, int to);
         void unpromote(int from, int to, int promoPieceType, int capturedPiece);

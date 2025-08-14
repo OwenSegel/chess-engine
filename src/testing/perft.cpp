@@ -31,10 +31,9 @@ uint64_t perft(Board& board, int depth)
             }
         }
         Undo undo;
-        board.createUndo(undo);
-        undo.capturedPiece = board.makeMove(move);
+        board.makeMoveNoRepetition(move, undo);
         nodes += perft(board, depth - 1);
-        board.unmakeMove(move, undo);
+        board.bareUnmakeMove(move, undo);
     }
     return nodes;
 
@@ -47,15 +46,13 @@ uint64_t perftCount(Board& board, int depth)
     if (depth == 0) return 1;
 
     std::vector<Move> moves;
-    moves.reserve(40);
     board.legalMoves(moves);
     uint64_t nodes = 0;
     for (Move& move : moves){
         Undo undo;
-        board.createUndo(undo);
-        undo.capturedPiece = board.makeMove(move);
+        board.makeMoveNoRepetition(move, undo);
         nodes += perftCount(board, depth - 1);
-        board.unmakeMove(move, undo);
+        board.bareUnmakeMove(move, undo);
     }
     return nodes;
 

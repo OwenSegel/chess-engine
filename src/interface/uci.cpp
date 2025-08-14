@@ -255,13 +255,13 @@ void uciLoop()
                     std::string moveStr;
                     while (iss >> moveStr){
                         Move m = parseMove(moveStr, board);
-                        board.makeMove(m);
-                        board.updatePrevPosition(true);
+                        Undo u;
+                        board.makeMove(m, u);
                     }
                 }
             }
         }
-        else if (token == "test") { perftTest(); repetitionTest(); }
+        else if (token == "test") { perftTest(); repetitionTest(); undoTest(); }
         else if (token == "benchmark"){
             std::string type;
             iss >> type;
@@ -283,7 +283,8 @@ void uciLoop()
                 std::string moveStr;
                 while (iss >> moveStr){
                     Move m = parseMove(moveStr, board);
-                    board.makeMove(m);
+                    Undo u;
+                    board.makeMove(m, u);
                 }
             }
         }
