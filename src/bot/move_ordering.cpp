@@ -64,7 +64,7 @@ void orderMoves(std::vector<Move>& moves, Board& board)
         if (capturedPiece != -1) score += MVV_LVA_TABLE[capturedPiece][movingPiece];
 
         // Promotions are very valuable
-        if (move.type() == Move::Type::Promotion) score += 2000 + move.promotionPiece() * 25; // Encourage queen over others
+        if (move.isPromotion()) score += 2000 + move.promotionPiece() * 25; // Encourage queen over others
 
         // Castling — decent but lower priority
         if (move.isShortCastle() || move.isLongCastle()) score += 50;

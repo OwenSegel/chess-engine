@@ -1,12 +1,11 @@
 #pragma once
 
+#include <cstdint>
+
 struct Undo
 {
     int capturedPiece = -1;
     int epSquare = -1;
-    bool canCastleShortWhite;
-    bool canCastleLongWhite;
-    bool canCastleShortBlack;
-    bool canCastleLongBlack;
+    uint32_t castlingRights = 0;
     // int halfMoveClock;
 };

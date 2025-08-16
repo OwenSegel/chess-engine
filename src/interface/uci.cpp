@@ -5,7 +5,7 @@
 #include "bot/scored_move.hpp"
 #include "bot/transposition_table.hpp"
 #include "testing/perft.hpp"
-#include "testing/benchmarks.hpp"
+#include "testing/tests.hpp"
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -262,12 +262,13 @@ void uciLoop()
             }
         }
         else if (token == "test") { perftTest(); repetitionTest(); undoTest(); }
-        else if (token == "benchmark"){
-            std::string type;
-            iss >> type;
-            if (type == "perft") perftBenchmark();
-            else if (type == "bot") type = type; // placeholder
-        }
+        else if (token == "debug") { setBenchmarkDebug(true); }
+        // else if (token == "benchmark"){
+        //     std::string type;
+        //     iss >> type;
+        //     if (type == "perft") perftBenchmark();
+        //     else if (type == "bot") type = type; // placeholder
+        // }
         else if (token == "fen") std::cout << board.generateFen() << "\n";
         else if (token == "f"){
             std::string fen;
@@ -293,8 +294,8 @@ void uciLoop()
             setStopSearch(true);
             if (searchThread.joinable()) searchThread.join();  // Wait for termination
         }
-        else if (token == "debugon") { setDebug(true); setBenchmarkDebug(true); }
-        else if (token == "debugoff") { setDebug(false); setBenchmarkDebug(false); }
+        else if (token == "debugon") setDebug(true);
+        else if (token == "debugoff") setDebug(false);
         else if (token == "memoryusage") std::cout << getMemoryUsageMB() << " MBs\n";
         else if (token == "print") printBoard(board.getBitboards());
         else if (token == "ply") std::cout << "Current Ply: " << board.getPly() << "\n";

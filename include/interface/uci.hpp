@@ -6,6 +6,7 @@
 #include "bot/scored_move.hpp"
 #include "bot/transposition_table.hpp"
 #include "testing/perft.hpp"
+#include "testing/tests.hpp"
 #include <iostream>
 #include <sstream>
 #include <string>

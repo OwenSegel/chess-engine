@@ -20,10 +20,7 @@ class Board
         // int halfmoveClock; // 50 move rule (pawn move or capture)
         int ply;
         int epSquare;
-        bool canCastleShortWhite_;
-        bool canCastleLongWhite_;
-        bool canCastleShortBlack_;
-        bool canCastleLongBlack_;
+        uint8_t castlingRights;
         bool whiteTurn;
 
     public:
@@ -81,6 +78,6 @@ class Board
         bool canCastleLongWhite() const;
         bool canCastleShortBlack() const;
         bool canCastleLongBlack() const;
-        int getCastlingRights() const;
+        uint8_t getCastlingRights() const;
 
 };

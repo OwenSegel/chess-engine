@@ -8,4 +8,5 @@ struct ScoredMove{
     ScoredMove(int eval, Move move) : eval(eval), move(move) {}
     ScoredMove() {}
     bool operator<(const ScoredMove& other) const { return eval > other.eval; }
+    bool operator>(const ScoredMove& other) const { return eval < other.eval; }
 };

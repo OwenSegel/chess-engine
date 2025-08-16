@@ -12,6 +12,11 @@ static constexpr int rows = 8;
 static constexpr int cols = 8;
 static constexpr int kingOffset = 56;
 
+static constexpr uint32_t canCastleShortWhiteBit = 0b1;
+static constexpr uint32_t canCastleLongWhiteBit = 0b10;
+static constexpr uint32_t canCastleShortBlackBit = 0b100;
+static constexpr uint32_t canCastleLongBlackBit = 0b1000;
+
 static constexpr int beforeCastleKingIdx = 4;
 
 static constexpr int beforeShortCastleRookIdx = 7;
@@ -53,10 +58,7 @@ Board::Board()
     bitboards[11] = bitboards[5] << (cols * 7);
 
     epSquare = -1;
-    canCastleShortWhite_ = true;
-    canCastleLongWhite_ = true;
-    canCastleShortBlack_ = true;
-    canCastleLongBlack_ = true;
+    castlingRights = canCastleShortWhiteBit | canCastleLongWhiteBit | canCastleShortBlackBit | canCastleLongBlackBit;
 
     whiteTurn = true;
     initPieceAtSquare();
@@ -95,10 +97,11 @@ Board::Board(std::string fen)
 
     whiteTurn = (activeColor == "w");
 
-    canCastleShortWhite_ = castling.find('K') != std::string::npos;
-    canCastleLongWhite_  = castling.find('Q') != std::string::npos;
-    canCastleShortBlack_ = castling.find('k') != std::string::npos;
-    canCastleLongBlack_  = castling.find('q') != std::string::npos;
+    castlingRights = 0;
+    castlingRights |= castling.find('K') != std::string::npos ? canCastleShortWhiteBit : 0;
+    castlingRights |= castling.find('Q') != std::string::npos ? canCastleLongWhiteBit : 0;
+    castlingRights |= castling.find('k') != std::string::npos ? canCastleShortBlackBit : 0;
+    castlingRights |= castling.find('q') != std::string::npos ? canCastleLongBlackBit : 0;
 
     if (ep != "-" && ep.size() == 2) {
         int file = ep[0] - 'a';
@@ -164,10 +167,10 @@ std::string Board::generateFen() const
 
     // 3) Castling availability
     std::string castling;
-    if (canCastleShortWhite_) castling += 'K';
-    if (canCastleLongWhite_)  castling += 'Q';
-    if (canCastleShortBlack_) castling += 'k';
-    if (canCastleLongBlack_)  castling += 'q';    
+    if (castlingRights & canCastleShortWhiteBit) castling += 'K';
+    if (castlingRights & canCastleLongWhiteBit)  castling += 'Q';
+    if (castlingRights & canCastleShortBlackBit) castling += 'k';
+    if (castlingRights & canCastleLongBlackBit)  castling += 'q';    
     if (castling.empty()) castling = "-";
     fen << castling << ' ';
 
@@ -214,24 +217,13 @@ void Board::flipSides()
     whiteTurn = !whiteTurn;
 
     // 3. Swap castling rights
-    // Suppose castling rights are stored as bitflags:
-    // whiteShort, whiteLong, blackShort, blackLong
-    int castlingRights = getCastlingRights();
-    bool wShort = castlingRights & 0b1;
-    bool wLong  = castlingRights & 0b10;
-    bool bShort = castlingRights & 0b100;
-    bool bLong  = castlingRights & 0b1000;
 
-    castlingRights = 0;
-    if (wShort) castlingRights |= 0b100;
-    if (wLong)  castlingRights |= 0b1000;
-    if (bShort) castlingRights |= 0b1;
-    if (bLong)  castlingRights |= 0b10;
-
-    canCastleShortWhite_ = (castlingRights & 0b1) != 0;
-    canCastleLongWhite_  = (castlingRights & 0b10) != 0;
-    canCastleShortBlack_ = (castlingRights & 0b100) != 0;
-    canCastleLongBlack_  = (castlingRights & 0b1000) != 0;
+    uint32_t newRights = 0;
+    newRights = (castlingRights & canCastleShortWhiteBit) ? canCastleShortBlackBit : 0;
+    newRights |= (castlingRights & canCastleLongWhiteBit) ? canCastleLongBlackBit : 0;
+    newRights |= (castlingRights & canCastleShortBlackBit) ? canCastleShortWhiteBit : 0;
+    newRights |= (castlingRights & canCastleLongBlackBit) ? canCastleLongWhiteBit : 0;
+    castlingRights = newRights;
 
     // 4. Flip en passant square if exists
     if (epSquare != -1) {
@@ -252,6 +244,7 @@ void Board::legalMoves(std::vector<Move>& moves)
 
 void Board::legalCapturesAndPromos(std::vector<Move>& moves)
 {
+    moves.reserve(218);
     generateCaptures(*this, whiteTurn, moves);
     checkLegalMoves(moves);
 }
@@ -267,10 +260,7 @@ void Board::checkLegalMoves(std::vector<Move>& moves)
 
         Undo undo;
         undo.epSquare = epSquare;
-        undo.canCastleShortWhite = canCastleShortWhite_;
-        undo.canCastleLongWhite  = canCastleLongWhite_;
-        undo.canCastleShortBlack = canCastleShortBlack_;
-        undo.canCastleLongBlack  = canCastleLongBlack_;
+        undo.castlingRights = castlingRights;
         undo.capturedPiece = bareMakeMove(move);
 
         int kingSq = findKing(!whiteTurn);
@@ -295,10 +285,7 @@ bool Board::isCheck(const Move& move)
 {
     Undo undo;
     undo.epSquare = epSquare;
-    undo.canCastleShortWhite = canCastleShortWhite_;
-    undo.canCastleLongWhite  = canCastleLongWhite_;
-    undo.canCastleShortBlack = canCastleShortBlack_;
-    undo.canCastleLongBlack  = canCastleLongBlack_;
+    undo.castlingRights = castlingRights;
     undo.capturedPiece = bareMakeMove(move);
 
     int kingSq = findKing(whiteTurn);
@@ -385,7 +372,6 @@ bool Board::isDraw()
 bool Board::isGameOver()
 {
     std::vector<Move> moves;
-    moves.reserve(40);
     legalMoves(moves);
     // shortened instead of calling inMate() and inStalemate()
     return moves.size() == 0 || isInsufficientMaterial() || isDrawByRepetition();
@@ -418,10 +404,7 @@ void Board::nullMove() { whiteTurn = !whiteTurn; }
 void Board::makeMove(const Move& move, Undo& undo)
 {
     undo.epSquare = epSquare;
-    undo.canCastleShortWhite = canCastleShortWhite_;
-    undo.canCastleLongWhite  = canCastleLongWhite_;
-    undo.canCastleShortBlack = canCastleShortBlack_;
-    undo.canCastleLongBlack  = canCastleLongBlack_;
+    undo.castlingRights = castlingRights;
     undo.capturedPiece = bareMakeMove(move);
     currentZK = generateZobristKey(*this);
     prevPositions[currentZK]++;
@@ -430,10 +413,7 @@ void Board::makeMove(const Move& move, Undo& undo)
 void Board::makeMoveNoRepetition(const Move& move, Undo& undo)
 {
     undo.epSquare = epSquare;
-    undo.canCastleShortWhite = canCastleShortWhite_;
-    undo.canCastleLongWhite  = canCastleLongWhite_;
-    undo.canCastleShortBlack = canCastleShortBlack_;
-    undo.canCastleLongBlack  = canCastleLongBlack_;
+    undo.castlingRights = castlingRights;
     undo.capturedPiece = bareMakeMove(move);
 }
 
@@ -495,8 +475,8 @@ void Board::castle(int afterCastleKingIdx, int beforeCastleRookIdx, int afterCas
     pieceAtSquare[beforeCastleRookIdx + addIdx] = -1;
     pieceAtSquare[afterCastleRookIdx + addIdx] = bbIdx+3;
 
-    if (whiteTurn) { canCastleShortWhite_ = false; canCastleLongWhite_ = false; }
-    else { canCastleShortBlack_ = false; canCastleLongBlack_ = false; }
+    if (whiteTurn) castlingRights &= ~(canCastleShortWhiteBit | canCastleLongWhiteBit);
+    else castlingRights &= ~(canCastleShortBlackBit | canCastleLongBlackBit);
 }
 
 void Board::enPassant(int sqFrom, int enPassantSquare)
@@ -526,14 +506,13 @@ int Board::promote(int from, int to, int promoPiece)
 
     if (pieceToTakeIdx != -1){
         bitboards[pieceToTakeIdx] ^= 1ULL << to;
-
         if (pieceToTakeIdx == 3){
-            if (to == 0) canCastleLongWhite_ = false;
-            else if (to == 7) canCastleShortWhite_ = false;
+            if (to == 0) castlingRights &= ~canCastleShortWhiteBit;
+            else if (to == 7) castlingRights &= ~canCastleLongWhiteBit;
         }
         else if (pieceToTakeIdx == 9){
-            if (to == 56) canCastleLongBlack_ = false;
-            else if (to == 63) canCastleShortBlack_ = false;
+            if (to == 56) castlingRights &= ~canCastleShortBlackBit;
+            else if (to == 63) castlingRights &= ~canCastleLongBlackBit;
         }
     }
     return pieceToTakeIdx;
@@ -551,10 +530,7 @@ void Board::bareUnmakeMove(const Move& move, const Undo& undo)
 
     ply--;
     whiteTurn = !whiteTurn;
-    canCastleShortWhite_ = undo.canCastleShortWhite;
-    canCastleLongWhite_ = undo.canCastleLongWhite;
-    canCastleShortBlack_ = undo.canCastleShortBlack;
-    canCastleLongBlack_ = undo.canCastleLongBlack;
+    castlingRights = undo.castlingRights;
     // halfmoveClock = undo.halfMoveClock;
     epSquare = undo.epSquare;
 
@@ -626,44 +602,35 @@ void Board::unpromote(int from, int to, int promoPieceType, int capturedPiece)
 
 }
 
-int Board::pieceAt(int sq) const
-{
-    return pieceAtSquare[sq];
-}
+int Board::pieceAt(int sq) const { return pieceAtSquare[sq]; }
 
 void Board::updateCastlingRights(const Move& move, int pieceType, int capturedPieceIdx, int to)
 {
     // King moved
-    if (pieceType == 5){
-        canCastleShortWhite_ = false;
-        canCastleLongWhite_ = false;
-    }
-    else if (pieceType == 11){
-        canCastleShortBlack_ = false;
-        canCastleLongBlack_ = false;
-    }
+    if (pieceType == 5) castlingRights &= ~(canCastleShortWhiteBit | canCastleLongWhiteBit);
+    else if (pieceType == 11) castlingRights &= ~(canCastleShortBlackBit | canCastleLongBlackBit);
 
     // White rook moved
     else if (pieceType == 3){
-        if (move.from() == beforeShortCastleRookIdx) canCastleShortWhite_ = false;
-        else if (move.from() == beforeLongCastleRookIdx) canCastleLongWhite_ = false;
+        if (move.from() == beforeShortCastleRookIdx) castlingRights &= ~canCastleShortWhiteBit;
+        else if (move.from() == beforeLongCastleRookIdx) castlingRights &= ~canCastleLongWhiteBit;
     }
     // Black rook moved
     else if (pieceType == 9){
-        if (move.from() == beforeShortCastleRookIdx + kingOffset) canCastleShortBlack_ = false;
-        else if (move.from() == beforeLongCastleRookIdx + kingOffset) canCastleLongBlack_ = false;
+        if (move.from() == beforeShortCastleRookIdx + kingOffset) castlingRights &= ~canCastleShortBlackBit;
+        else if (move.from() == beforeLongCastleRookIdx + kingOffset) castlingRights &= ~canCastleLongBlackBit;
     }
 
     // White rook captured
     if (capturedPieceIdx == 3){
-        if (to == 0) canCastleLongWhite_ = false;
-        else if (to == 7) canCastleShortWhite_ = false;
+        if (to == 0) castlingRights &= ~canCastleLongWhiteBit;
+        else if (to == 7) castlingRights &= ~canCastleShortWhiteBit;
     }
 
     // Black rook captured
     else if (capturedPieceIdx == 9){
-        if (to == 56) canCastleLongBlack_ = false;
-        else if (to == 63) canCastleShortBlack_ = false;
+        if (to == 56) castlingRights &= ~canCastleLongBlackBit;
+        else if (to == 63) castlingRights &= ~canCastleShortBlackBit;
     }
 
 }
@@ -704,9 +671,8 @@ int Board::countPieces() const
 int Board::getPly() const { return ply; }
 const std::array<int, 64>& Board::getPieceAtArray() const { return pieceAtSquare; }
 uint64_t Board::getKey() const { return currentZK; }
-bool Board::canCastleShortWhite() const { return canCastleShortWhite_; }
-bool Board::canCastleLongWhite() const { return canCastleLongWhite_; }
-bool Board::canCastleShortBlack() const { return canCastleShortBlack_; }
-bool Board::canCastleLongBlack() const { return canCastleLongBlack_; }
-int Board::getCastlingRights() const
-{ return canCastleShortWhite_ + (canCastleLongWhite_ << 1) + (canCastleShortBlack_ << 2) + (canCastleLongBlack_ << 3); }
+bool Board::canCastleShortWhite() const { return castlingRights & canCastleShortWhiteBit; }
+bool Board::canCastleLongWhite() const { return castlingRights & canCastleLongWhiteBit; }
+bool Board::canCastleShortBlack() const { return castlingRights & canCastleShortBlackBit; }
+bool Board::canCastleLongBlack() const { return castlingRights & canCastleLongBlackBit; }
+uint8_t Board::getCastlingRights() const { return castlingRights; }

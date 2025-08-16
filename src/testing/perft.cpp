@@ -42,7 +42,6 @@ uint64_t perft(Board& board, int depth)
 uint64_t perftCount(Board& board, int depth)
 {
 
-    totalNodes++;
     if (depth == 0) return 1;
 
     std::vector<Move> moves;
@@ -54,19 +53,19 @@ uint64_t perftCount(Board& board, int depth)
         nodes += perftCount(board, depth - 1);
         board.bareUnmakeMove(move, undo);
     }
-    return nodes;
+    return nodes + 1;
 
 }
 
 // returns NPS
 double perftNPS(Board b, int depth)
 {
-    totalNodes = 0;
+    // totalNodes = 0;
     auto start = std::chrono::high_resolution_clock::now();
-    perftCount(b, depth);
+    uint64_t nodes = perftCount(b, depth);
     auto end = std::chrono::high_resolution_clock::now();
     std::chrono::duration<double> elapsed = end - start;
-    double nps = totalNodes/elapsed.count();
+    double nps = nodes/elapsed.count();
     return nps;
 }
 
