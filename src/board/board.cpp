@@ -8,14 +8,16 @@
 #include <vector>
 #include <sstream>
 
+#include <iostream>
+
 static constexpr int rows = 8;
 static constexpr int cols = 8;
 static constexpr int kingOffset = 56;
 
-static constexpr uint32_t canCastleShortWhiteBit = 0b1;
-static constexpr uint32_t canCastleLongWhiteBit = 0b10;
-static constexpr uint32_t canCastleShortBlackBit = 0b100;
-static constexpr uint32_t canCastleLongBlackBit = 0b1000;
+static constexpr uint8_t canCastleShortWhiteBit = 0b1;
+static constexpr uint8_t canCastleLongWhiteBit = 0b10;
+static constexpr uint8_t canCastleShortBlackBit = 0b100;
+static constexpr uint8_t canCastleLongBlackBit = 0b1000;
 
 static constexpr int beforeCastleKingIdx = 4;
 
@@ -235,6 +237,135 @@ void Board::flipSides()
     }
 }
 
+int Board::findPieceForMove(int type, int toSquare, int fromFile, int fromRank, bool whiteTurn)
+{
+    int add = whiteTurn ? 0 : 6;
+    uint64_t fromCandidates = bitboards[type + add];
+    uint64_t fileFromMask = fromFile != -1 ? (0x0101010101010101ULL << fromFile) : 0xFFFFFFFFFFFFFFFFULL;
+    uint64_t rankFromMask = fromRank != -1 ? (0xFFULL << (fromRank * 8)) : 0xFFFFFFFFFFFFFFFFULL;
+    // std::cout << "Type: " << type << "\n";
+    // std::cout << "From candidates: " << std::bitset<64>(fromCandidates) << "\n";
+    // std::cout << "File mask: " << std::bitset<64>(fileFromMask) << "\n";
+    // std::cout << "Rank mask: " << std::bitset<64>(rankFromMask) << "\n";
+    // std::cout << "From Squares: " << std::bitset<64>(knightMoves(toSquare)) << "\n";
+    if (type == 1){
+        uint64_t moves = knightMoves(toSquare) & fromCandidates & fileFromMask & rankFromMask;
+        if (moves) return __builtin_ctzll(moves);
+        return -1;
+    }
+    else if (type == 2){
+        uint64_t moves = bishopMoves(toSquare, allPieces()) & fromCandidates & fileFromMask & rankFromMask;
+        if (moves) return __builtin_ctzll(moves);
+        return -1;
+    }
+    else if (type == 3){
+        uint64_t moves = rookMoves(toSquare, allPieces()) & fromCandidates & fileFromMask & rankFromMask;
+        if (moves) return __builtin_ctzll(moves);
+        return -1;
+    }
+    else if (type == 4){
+        uint64_t moves = (rookMoves(toSquare, allPieces()) | bishopMoves(toSquare, allPieces())) & fromCandidates & fileFromMask & rankFromMask;
+        if (moves) return __builtin_ctzll(moves);
+        return -1;
+    }
+    else if (type == 5){
+        uint64_t moves = kingMoves(toSquare) & fromCandidates & fileFromMask & rankFromMask;
+        if (moves) return __builtin_ctzll(moves);
+        return -1;
+    }
+    else if (type == 0){
+        int direction = whiteTurn ? -8 : 8;
+        int startRank = whiteTurn ? 1 : 6;
+        uint64_t oneStep = (1ULL << (toSquare + direction)) & fromCandidates & fileFromMask & rankFromMask;
+        if (oneStep) return __builtin_ctzll(oneStep);
+        uint64_t twoStep = (1ULL << (toSquare + 2 * direction)) & fromCandidates & fileFromMask & rankFromMask;
+        if ((toSquare / 8 == startRank + (whiteTurn ? 2 : -2)) && twoStep && !((1ULL << (toSquare + direction)) & allPieces())) return __builtin_ctzll(twoStep);
+        // captures
+        uint64_t leftCapture = (1ULL << (toSquare + direction - 1)) & fromCandidates & fileFromMask & rankFromMask;
+        if ((toSquare % 8 != 0) && leftCapture) return __builtin_ctzll(leftCapture);
+        uint64_t rightCapture = (1ULL << (toSquare + direction + 1)) & fromCandidates & fileFromMask & rankFromMask;
+        if ((toSquare % 8 != 7) && rightCapture) return __builtin_ctzll(rightCapture);
+    }
+    return -1;
+}
+
+Move Board::parseAlgebraicMove(const std::string &san)
+{
+
+    std::string s = san;
+
+    if (s.find('x') != std::string::npos) s.erase(s.find('x'), 1);
+    if (s.find('+') != std::string::npos) s.erase(s.find('+'), 1);
+    if (s.find('?') != std::string::npos) s.erase(s.find('?'), 1);
+    if (s.find('?') != std::string::npos) s.erase(s.find('?'), 1);
+    if (s.find('!') != std::string::npos) s.erase(s.find('!'), 1);
+    if (s.find('#') != std::string::npos) s.erase(s.find('#'), 1);
+
+    // Handle castling
+    if (s == "O-O") return Move::ShortCastle(whiteTurn);
+    if (s == "O-O-O") return Move::LongCastle(whiteTurn);
+
+    // Regex-free, simple approach
+    int fromFile = -1, fromRank = -1;
+    char promotionChar = 0;
+
+    size_t eqPos = s.find('=');
+    if (eqPos != std::string::npos) {
+        promotionChar = s[eqPos + 1];
+        s = s.substr(0, eqPos);
+    }
+
+
+    // Determine piece type
+    int pt = 0;
+    size_t idx = 0;
+    if (isupper(s[0])){
+        switch (s[0]){
+            case 'N': pt = 1; break;
+            case 'B': pt = 2; break;
+            case 'R': pt = 3; break;
+            case 'Q': pt = 4; break;
+            case 'K': pt = 5; break;
+        }
+        idx = 1;
+    }
+
+    // Optional disambiguation
+    if (s.size() > idx + 3){
+        if (s[idx] >= 'a' && s[idx] <= 'h') fromFile = s[idx] - 'a';
+        idx++;
+        if (s[idx] >= '1' && s[idx] <= '8') fromRank = s[idx] - '1';
+        idx++;
+    }
+    else if (s.size() > idx + 2){
+        if (s[idx] >= 'a' && s[idx] <= 'h') fromFile = s[idx] - 'a';
+        else if (s[idx] >= '1' && s[idx] <= '8') fromRank = s[idx] - '1';
+        idx++;
+    }
+
+    // Destination square
+    int toFile = s[idx] - 'a';
+    int toRank = s[idx + 1] - '1';
+    int toSquare = toRank * 8 + toFile;
+    // std::cout << "To square: " << toSquare << "\n";
+    if (toSquare < 0 || toSquare >= 64){
+        std::cerr << "Invalid destination square in move: " << san << "\n";
+        std::cout << "Fen: " << generateFen() << "\n";
+        return Move(); // invalid move
+    }
+
+    // Find the correct piece that can move to toSquare
+    int fromSquare = findPieceForMove(pt, toSquare, fromFile, fromRank, whiteTurn);
+
+    if (promotionChar) return Move(fromSquare, toSquare, 0, Move::Type::Promotion,
+                                  promotionChar == 'N' ? 1 :
+                                  promotionChar == 'B' ? 2 :
+                                  promotionChar == 'R' ? 3 :
+                                  promotionChar == 'Q' ? 4 : 0);
+    return Move(fromSquare, toSquare, pt);
+
+}
+
 void Board::legalMoves(std::vector<Move>& moves)
 {
     moves.reserve(218);
@@ -261,6 +392,7 @@ void Board::checkLegalMoves(std::vector<Move>& moves)
         Undo undo;
         undo.epSquare = epSquare;
         undo.castlingRights = castlingRights;
+        undo.halfMoveClock = halfmoveClock;
         undo.capturedPiece = bareMakeMove(move);
 
         int kingSq = findKing(!whiteTurn);
@@ -286,6 +418,7 @@ bool Board::isCheck(const Move& move)
     Undo undo;
     undo.epSquare = epSquare;
     undo.castlingRights = castlingRights;
+    undo.halfMoveClock = halfmoveClock;
     undo.capturedPiece = bareMakeMove(move);
 
     int kingSq = findKing(whiteTurn);
@@ -310,7 +443,7 @@ bool Board::inCheck(bool turn) const
 bool Board::inMate(bool turn)
 {
     std::vector<Move> moves;
-    moves.reserve(40);
+    moves.reserve(218);
     legalMoves(moves);
     return inCheck(turn) && moves.size() == 0;
 }
@@ -359,14 +492,15 @@ bool Board::isInsufficientMaterial() const
 
 bool Board::isDrawByRepetition() { return prevPositions[currentZK] >= 3; }
 
-// bool Board::is50MoveRule() const
-// {
-//     return halfmoveClock >= 100;
-// }
+bool Board::is50MoveRule() const
+{
+    // return halfmoveClock >= 100;
+    return false;
+}
 
 bool Board::isDraw()
 {
-    return isInsufficientMaterial() /*|| is50MoveRule()*/ || isDrawByRepetition();
+    return isInsufficientMaterial() || is50MoveRule() || isDrawByRepetition();
 }
 
 bool Board::isGameOver()
@@ -405,6 +539,7 @@ void Board::makeMove(const Move& move, Undo& undo)
 {
     undo.epSquare = epSquare;
     undo.castlingRights = castlingRights;
+    undo.halfMoveClock = halfmoveClock;
     undo.capturedPiece = bareMakeMove(move);
     currentZK = generateZobristKey(*this);
     prevPositions[currentZK]++;
@@ -414,6 +549,7 @@ void Board::makeMoveNoRepetition(const Move& move, Undo& undo)
 {
     undo.epSquare = epSquare;
     undo.castlingRights = castlingRights;
+    undo.halfMoveClock = halfmoveClock;
     undo.capturedPiece = bareMakeMove(move);
 }
 
@@ -431,21 +567,21 @@ int Board::bareMakeMove(const Move& move)
         case Move::Type::EnPassant:
             capturedPiece = whiteTurn ? 6 : 0;
             enPassant(move.from(), savedEPsquare);
-            // halfmoveClock = 0;
             break;
-        case Move::Type::Promotion: capturedPiece = promote(move.from(), move.to(), move.promotionPiece()); /*halfmoveClock = 0;*/ break;
+        case Move::Type::Promotion: capturedPiece = promote(move.from(), move.to(), move.promotionPiece()); break;
         case Move::Type::Normal: {
 
             int thisPieceIdx = move.pieceType() + (whiteTurn ? 0 : 6);
             int pieceToTakeIdx = pieceAtSquare[move.to()];
-            // if (move.pieceType() == 0) halfmoveClock = 0;
 
             bitboards[thisPieceIdx] ^= 1ULL << move.from();
             bitboards[thisPieceIdx] ^= 1ULL << move.to();
             pieceAtSquare[move.from()] = -1;
             pieceAtSquare[move.to()] = thisPieceIdx;
 
-            if (pieceToTakeIdx != -1) { /*halfmoveClock = 0;*/ capturedPiece = pieceToTakeIdx; bitboards[pieceToTakeIdx] ^= 1ULL << move.to(); }
+            if (pieceToTakeIdx != -1) { halfmoveClock = 0; capturedPiece = pieceToTakeIdx; bitboards[pieceToTakeIdx] ^= 1ULL << move.to(); }
+            else if (move.pieceType() == 0) halfmoveClock = 0; // pawn move resets 50-move rule
+            else halfmoveClock++;
             updateCastlingRights(move, thisPieceIdx, pieceToTakeIdx, move.to());
 
             // en passant logic
@@ -477,6 +613,7 @@ void Board::castle(int afterCastleKingIdx, int beforeCastleRookIdx, int afterCas
 
     if (whiteTurn) castlingRights &= ~(canCastleShortWhiteBit | canCastleLongWhiteBit);
     else castlingRights &= ~(canCastleShortBlackBit | canCastleLongBlackBit);
+    halfmoveClock++; // doesn't reset clock
 }
 
 void Board::enPassant(int sqFrom, int enPassantSquare)
@@ -492,6 +629,7 @@ void Board::enPassant(int sqFrom, int enPassantSquare)
 
     bitboards[oppPawnIdx] ^= 1ULL << (enPassantSquare + pawnTakenIdxOffset);
     pieceAtSquare[enPassantSquare + pawnTakenIdxOffset] = -1;
+    halfmoveClock = 0;
 }
 
 int Board::promote(int from, int to, int promoPiece)
@@ -507,14 +645,16 @@ int Board::promote(int from, int to, int promoPiece)
     if (pieceToTakeIdx != -1){
         bitboards[pieceToTakeIdx] ^= 1ULL << to;
         if (pieceToTakeIdx == 3){
-            if (to == 0) castlingRights &= ~canCastleShortWhiteBit;
-            else if (to == 7) castlingRights &= ~canCastleLongWhiteBit;
+            if (to == 0) castlingRights &= ~canCastleLongWhiteBit;
+            else if (to == 7) castlingRights &= ~canCastleShortWhiteBit;
         }
         else if (pieceToTakeIdx == 9){
-            if (to == 56) castlingRights &= ~canCastleShortBlackBit;
-            else if (to == 63) castlingRights &= ~canCastleLongBlackBit;
+            if (to == 56) castlingRights &= ~canCastleLongBlackBit;
+            else if (to == 63) castlingRights &= ~canCastleShortBlackBit;
         }
     }
+    halfmoveClock = 0;
+
     return pieceToTakeIdx;
 }
 
@@ -531,7 +671,7 @@ void Board::bareUnmakeMove(const Move& move, const Undo& undo)
     ply--;
     whiteTurn = !whiteTurn;
     castlingRights = undo.castlingRights;
-    // halfmoveClock = undo.halfMoveClock;
+    halfmoveClock = undo.halfMoveClock;
     epSquare = undo.epSquare;
 
     switch (move.type()){
@@ -602,7 +742,7 @@ void Board::unpromote(int from, int to, int promoPieceType, int capturedPiece)
 
 }
 
-int Board::pieceAt(int sq) const { return pieceAtSquare[sq]; }
+int8_t Board::pieceAt(int sq) const { return pieceAtSquare[sq]; }
 
 void Board::updateCastlingRights(const Move& move, int pieceType, int capturedPieceIdx, int to)
 {
@@ -644,22 +784,15 @@ uint64_t Board::allPieces() const
            bitboards[4] | bitboards[5] | bitboards[6] | bitboards[7] |
            bitboards[8] | bitboards[9] | bitboards[10] | bitboards[11];
 }
-uint64_t Board::oppPieces() const
+uint64_t Board::getWhitePieces() const
 {
-    int add = whiteTurn ? 6 : 0;
-    return bitboards[add+0] | bitboards[add+1] | bitboards[add+2] |
-           bitboards[add+3] | bitboards[add+4] | bitboards[add+5];
+    return bitboards[0] | bitboards[1] | bitboards[2] |
+           bitboards[3] | bitboards[4] | bitboards[5];
 }
-uint64_t Board::ownPieces() const
+uint64_t Board::getBlackPieces() const
 {
-    int add = whiteTurn ? 0 : 6;
-    return bitboards[add+0] | bitboards[add+1] | bitboards[add+2] |
-           bitboards[add+3] | bitboards[add+4] | bitboards[add+5];
-}
-uint64_t Board::getColorPieces(bool color) const
-{
-    if (color == whiteTurn) return ownPieces();
-    return oppPieces();
+    return bitboards[6] | bitboards[7] | bitboards[8] |
+           bitboards[9] | bitboards[10] | bitboards[11];
 }
 // not meant to be used in bot
 int Board::countPieces() const
@@ -668,8 +801,9 @@ int Board::countPieces() const
     for (int i = 0; i < 12; i++) numPieces += __builtin_popcountll(bitboards[i]);
     return numPieces;
 }
-int Board::getPly() const { return ply; }
-const std::array<int, 64>& Board::getPieceAtArray() const { return pieceAtSquare; }
+uint16_t Board::getPly() const { return ply; }
+uint8_t Board::getHalfmoveClock() const { return halfmoveClock; }
+const std::array<int8_t, 64>& Board::getPieceAtArray() const { return pieceAtSquare; }
 uint64_t Board::getKey() const { return currentZK; }
 bool Board::canCastleShortWhite() const { return castlingRights & canCastleShortWhiteBit; }
 bool Board::canCastleLongWhite() const { return castlingRights & canCastleLongWhiteBit; }

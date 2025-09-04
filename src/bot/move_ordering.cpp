@@ -67,7 +67,7 @@ void orderMoves(std::vector<Move>& moves, Board& board)
         if (move.isPromotion()) score += 2000 + move.promotionPiece() * 25; // Encourage queen over others
 
         // Castling — decent but lower priority
-        if (move.isShortCastle() || move.isLongCastle()) score += 50;
+        if (move.isCastle()) score += 50;
 
         // Killer moves — only apply at non-capture, non-promotion moves
         if (capturedPiece == -1 && move.type() == Move::Type::Normal){

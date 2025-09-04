@@ -21,6 +21,7 @@ TranspositionTable::TranspositionTable()
 
 TTEntry* TranspositionTable::getEntry(uint64_t key)
 {
+    // return nullptr;
     TTEntry* entry = &transpositionTable[key & (TT_SIZE - 1)];
     if (entry->zobristKey == key) return entry; // match
     else return nullptr; // no valid entry
@@ -43,6 +44,11 @@ void TranspositionTable::putEntry(uint64_t zk, int e, int depth, int flag, Move 
             entry = TTEntry(zk, e, depth, currentGeneration, flag, m);
         }
     }
+}
+
+void TranspositionTable::clear()
+{
+    for (size_t i = 0; i < TT_SIZE; i++) transpositionTable[i] = TTEntry(); // reset all entries
 }
 
 std::mt19937_64& getRNG()
@@ -91,7 +97,8 @@ uint64_t generateZobristKey(const Board& board)
 {
 
     uint64_t key = 0;
-    for (int square = 0; square < 64; square++) key ^= board.pieceAt(square) == -1 ? 0 : zobristTable[board.pieceAt(square) * 64 + square];
+    for (int square = 0; square < 64; square++)
+        key ^= board.pieceAt(square) == -1 ? 0 : zobristTable[board.pieceAt(square) * 64 + square];
 
     if (board.turn()) key ^= zobristSideToMove;
 

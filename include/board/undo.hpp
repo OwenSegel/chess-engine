@@ -4,8 +4,8 @@
 
 struct Undo
 {
-    int capturedPiece = -1;
-    int epSquare = -1;
-    uint32_t castlingRights = 0;
-    // int halfMoveClock;
+    int8_t capturedPiece = -1;
+    int8_t epSquare = -1;
+    uint8_t castlingRights = 0;
+    uint8_t halfMoveClock;
 };

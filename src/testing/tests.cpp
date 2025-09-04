@@ -108,14 +108,14 @@ void perftTest()
                 if (isCorrect) std::cout << "PASS\n";
                 else { std::cout << "FAIL\n"; passed = false; }
             }
-            if (!isCorrect) passed = false;
+            if (!isCorrect) { std::cout << "RESULT - FAIL\n\n"; return; }
         }
         if (debug) std::cout << "\n";
     }
 
     std::cout << "RESULT -";
     if (passed) std::cout << " PASS\n\n";
-    else std::cout << " FAILED\n\n";
+    else std::cout << " FAIL\n\n";
 
 }
 bool generateRandomPosition(Board& board)
@@ -214,6 +214,10 @@ void undoTest()
         }
         // fen easy comparison
         if (clone.generateFen() != b.generateFen()) { std::cout << "RESULT - FAIL\n\n"; return; }
+        if (clone.getWhitePieces() != b.getWhitePieces() && clone.getBlackPieces() != b.getBlackPieces() && clone.allPieces() != b.allPieces()){
+            std::cout << "RESULT - FAIL\n\n";
+            return;
+        }
     }
     std::cout << "RESULT - PASS\n\n";
 }

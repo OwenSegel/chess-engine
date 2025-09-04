@@ -3,6 +3,8 @@
 #include "bot/move_ordering.hpp"
 #include "bot/scored_move.hpp"
 #include "bot/opening_book.hpp"
+#include "bot/nnue.hpp"
+#include "bot/evaluation.hpp"
 #include "board/board.hpp"
 #include "move_gen/move.hpp"
 #include "interface/uci.hpp"
@@ -15,8 +17,11 @@
 
 static TranspositionTable tt;
 static std::atomic<bool> stopSearch;
+static NNUE nnue = NNUE();
 static bool debugMode = false;
 static int nodeCount = 0;
+static Move pvTable[MAX_DEPTH][MAX_DEPTH];
+static int pvLength[MAX_DEPTH];
 
 static constexpr int ASPIRATION_MARGIN = 20;
 
@@ -31,6 +36,7 @@ const std::array<std::array<int, 64>, 64> generateLMRTable()
     }
     return t;
 }
+
 const static auto LMR_TABLE = generateLMRTable();
 
 const std::array<int, 12> PIECE_VALUES = {
@@ -101,7 +107,7 @@ const std::array<int, 64> PST_KING_MID =
     -30, -40, -40, -50, -50, -40, -40, -30,
     -20, -30, -30, -40, -40, -30, -30, -20,
     -10, -20, -20, -20, -20, -20, -20, -10,
-     20,  20,   0,   0,   0,   0,  20,  20,
+     20,  20,   0, -10, -10,   0,  20,  20,
      20,  30,  10,   0,   0,  10,  30,  20
 };
 const std::array<int, 64> PST_KING_END =
@@ -119,78 +125,45 @@ const std::array<const std::array<int, 64>, 5> PST_TABLES = { PST_PAWN, PST_KNIG
 const int KING_SAFETY_BONUS = 2;
 
 int mirror(int sq) { return sq ^ 56; }
-int evaluate(const Board& board)
-{
-    auto& bitboards = board.getBitboards();
-    int eval = 0;
-    for (int i = 0; i < 5; i++) FOR_EACH_BIT(bitboards[i], sq) eval += PST_TABLES[i][sq] + PIECE_VALUES[i];
-    for (int i = 6; i < 11; i++) FOR_EACH_BIT(bitboards[i], sq) eval += -PST_TABLES[i-6][mirror(sq)] + PIECE_VALUES[i];
-
-    int totalPhase = 24; // Total phase value: 4 rooks + 4 knights/bishops + 1 queen each side
-    int phase = totalPhase;
-
-    phase -= 4 * __builtin_popcountll(bitboards[4]);    // white queens
-    phase -= 4 * __builtin_popcountll(bitboards[10]);   // black queens
-    phase -= 2 * __builtin_popcountll(bitboards[3]);    // white rooks
-    phase -= 2 * __builtin_popcountll(bitboards[9]);    // black rooks
-    phase -= __builtin_popcountll(bitboards[2]);        // white bishops
-    phase -= __builtin_popcountll(bitboards[8]);        // black bishops
-    phase -= __builtin_popcountll(bitboards[1]);        // white knights
-    phase -= __builtin_popcountll(bitboards[7]);        // black knights
-    phase = std::max(phase, 0);
-    int kingSquare = board.findKing(true);
-    int mgScore = PST_KING_MID[kingSquare];
-    int egScore = PST_KING_END[kingSquare];
-    int kingScore = (egScore * phase + mgScore * (totalPhase - phase)) / totalPhase;
-    uint64_t surroundingSquares = kingMoves(kingSquare);
-    kingScore += __builtin_popcountll(surroundingSquares & board.getColorPieces(true)) * KING_SAFETY_BONUS * (totalPhase - phase);
-
-    kingSquare = board.findKing(false);
-    mgScore = PST_KING_MID[mirror(kingSquare)];
-    egScore = PST_KING_END[mirror(kingSquare)];
-    kingScore -= (egScore * phase + mgScore * (totalPhase - phase)) / totalPhase;
-    surroundingSquares = kingMoves(kingSquare);
-    kingScore -= __builtin_popcountll(surroundingSquares & board.getColorPieces(false)) * KING_SAFETY_BONUS * (totalPhase - phase);
-
-    // add king score
-    return (eval + kingScore) * (board.turn() ? 1 : -1);
-}
+int evaluate(Board& board) { return newEvaluate(board); }
 
 int quiescence(Board& board, int alpha, int beta, int ply)
 {
-
     nodeCount++;
 
+    // Stop search early
     if (stopSearch) return 0;
     if (board.isDraw()) return 0;
 
     bool inCheck = board.inCheck(board.turn());
     int stand_pat = evaluate(board);
 
-    // No stand-pat if in check — must generate all evasions
+    // Stand-pat only if not in check
     if (!inCheck){
-        if (stand_pat >= beta) return beta; // fail-high cutoff
+        if (stand_pat >= beta) return beta;   // fail-high cutoff
         if (stand_pat > alpha) alpha = stand_pat;
     }
 
+    // Generate moves
     std::vector<Move> moves;
     moves.reserve(40);
-
-    if (inCheck) board.legalMoves(moves);
-    else board.legalCapturesAndPromos(moves);
+    if (inCheck) board.legalMoves(moves);            // evasions only
+    else board.legalCapturesAndPromos(moves);       // captures & promotions
 
     if (moves.empty()){
-        if (board.inCheck(board.turn())) return -MATE_SCORE + ply + 1; // Checkmate
+        if (inCheck) return -MATE_SCORE + ply + 1; // checkmate
         return stand_pat;
     }
 
-    uint64_t key = board.getKey();
+    // uint64_t key = board.getKey();
+    uint64_t key = generateZobristKey(board);
 
+    // TT lookup for depth 0
     if (TTEntry* entry = tt.getEntry(key)){
         if (entry->depth() == 0){
             if (entry->flag() == TTEntry::EXACT) return entry->eval;
-            if (entry->flag() == TTEntry::LOWERBOUND && entry->eval >= beta) return entry->eval;
-            if (entry->flag() == TTEntry::UPPERBOUND && entry->eval <= alpha) return entry->eval;
+            else if (entry->flag() == TTEntry::LOWERBOUND && entry->eval >= beta) return entry->eval;
+            else if (entry->flag() == TTEntry::UPPERBOUND && entry->eval <= alpha) return entry->eval;
         }
     }
 
@@ -198,121 +171,125 @@ int quiescence(Board& board, int alpha, int beta, int ply)
     Move bestMove;
 
     for (const Move& move : moves){
-
         Undo undo;
         board.makeMove(move, undo);
-
         int score = -quiescence(board, -beta, -alpha, ply + 1);
-
         board.unmakeMove(move, undo);
 
-        if (score > bestScore){ bestScore = score; bestMove = move; } 
+        // Stop check
+        if (stopSearch) return 0;
+
+        if (score > bestScore){
+            bestScore = score;
+            bestMove = move;
+        }
+
         if (score > alpha){
             alpha = score;
             if (alpha >= beta){
-                tt.putEntry(key, alpha, 0, TTEntry::LOWERBOUND, move);
+                // Only store TT entry if search was not stopped
+                if (!stopSearch) tt.putEntry(key, alpha, 0, TTEntry::LOWERBOUND, move);
                 return beta; // fail-high
             }
         }
     }
 
-    TTEntry::Flag flag = (bestScore <= stand_pat) ? TTEntry::UPPERBOUND : (bestScore >= beta) ? TTEntry::LOWERBOUND : TTEntry::EXACT;
+    // Only store TT entry if search was not stopped
+    if (!stopSearch){
+        TTEntry::Flag flag = (bestScore <= stand_pat) ? TTEntry::UPPERBOUND
+                            : (bestScore >= beta) ? TTEntry::LOWERBOUND
+                            : TTEntry::EXACT;
+        tt.putEntry(key, bestScore, 0, flag, bestMove);
+    }
 
-    tt.putEntry(key, bestScore, 0, flag, bestMove);
     return alpha;
-
 }
 
 int negamax(Board& board, int depth, int alpha, int beta, int ply)
 {
-
     nodeCount++;
+
+    // Stop search early
     if (stopSearch) return 0;
     if (board.isDraw()) return 0;
 
+    // Mate distance pruning
     if (alpha < -MATE_SCORE + ply) alpha = -MATE_SCORE + ply;
-    if (beta > MATE_SCORE - ply) beta = MATE_SCORE - ply;
+    if (beta  >  MATE_SCORE - ply) beta  =  MATE_SCORE - ply;
     if (alpha >= beta) return alpha;
 
     bool inCheck = board.inCheck(board.turn());
 
-    if (depth >= 3 && !inCheck && !board.isEndgame()){
-        board.nullMove();
-        int R = 2 + (depth >= 6);
-        int nullEval = -negamax(board, depth - R - 1, -beta, -beta + 1, ply + 1);
-        board.nullMove();
-        if (nullEval >= beta) return beta;
-    }
-
     int originalAlpha = alpha;
-    // uint64_t key = generateZobristKey(board);
-    uint64_t key = board.getKey();
+    // uint64_t key = board.getKey();
+    uint64_t key = generateZobristKey(board);
 
+    // TT lookup
     if (TTEntry* entry = tt.getEntry(key)){
         if (entry->depth() >= depth){
             if (entry->flag() == TTEntry::Flag::EXACT) return entry->eval;
             else if (entry->flag() == TTEntry::Flag::LOWERBOUND) alpha = std::max(alpha, entry->eval);
             else if (entry->flag() == TTEntry::Flag::UPPERBOUND) beta = std::min(beta, entry->eval);
+
             if (alpha >= beta) return entry->eval;
         }
     }
 
+    // Generate moves
     std::vector<Move> moves;
     moves.reserve(40);
     board.legalMoves(moves);
 
     if (moves.empty()) return inCheck ? -MATE_SCORE + ply + 1 : 0;
 
-    if (depth == 0) return quiescence(board, alpha, beta, ply);
-    // if (depth == 0) return evaluate(board);
+    // Leaf node: quiescence
+    if (depth == 0) { pvLength[ply] = 0; return quiescence(board, alpha, beta, ply); }
+    // if (depth <= 0) { pvLength[ply] = 0; return evaluate(board); }
 
     orderMoves(moves, board);
 
     int bestEval = MIN_EVAL;
     Move bestMove;
-    int moveIdx = 0;
 
     for (const Move& move : moves){
-        moveIdx++;
         Undo undo;
         board.makeMove(move, undo);
 
-        int eval = MIN_EVAL;
-        int newDepth = depth - 1;
-
-        // if (depth >= 3 &&
-        //     moveIdx >= 3 &&
-        //     !board.isCapture(move) &&
-        //     !move.isPromotion() &&
-        //     !board.inCheck(board.turn()))
-        // {
-        //     int reduction = LMR_TABLE[std::min(depth, 63)][std::min(moveIdx, 63)];
-        //     if (reduction > 0){
-        //         int reducedEval = -negamax(board, newDepth - reduction, -alpha - 1, -alpha, ply + 1);
-        //         if (reducedEval > alpha) eval = -negamax(board, newDepth, -beta, -alpha, ply + 1);
-        //         else eval = reducedEval;
-        //     }
-        //     else eval = -negamax(board, newDepth, -beta, -alpha, ply + 1);
-        // }
-        // else eval = -negamax(board, newDepth, -beta, -alpha, ply + 1);
-        eval = -negamax(board, newDepth, -beta, -alpha, ply + 1);
+        int eval = -negamax(board, depth - 1, -beta, -alpha, ply + 1);
 
         board.unmakeMove(move, undo);
 
-        if (eval > bestEval) { bestMove = move; bestEval = eval; }
+        // Stop check during recursion
+        if (stopSearch) return 0;
+
+        if (eval > bestEval){
+            if (debugMode){
+                pvTable[ply][0] = move;
+                for (int i = 0; i < pvLength[ply+1]; i++) pvTable[ply][i+1] = pvTable[ply+1][i];
+                pvLength[ply] = pvLength[ply+1] + 1;
+            }
+            // set pv mode later
+            bestEval = eval;
+            bestMove = move;
+        }
+
         alpha = std::max(alpha, eval);
 
         if (alpha >= beta){
             if (!board.isCapture(move) && !move.isPromotion()) addKillerMove(move, board.getPly());
-            break;
+            break; // beta cutoff
         }
     }
 
-    TTEntry::Flag flag = (bestEval <= originalAlpha) ? TTEntry::UPPERBOUND : (bestEval >= beta) ? TTEntry::LOWERBOUND : TTEntry::EXACT;
-    tt.putEntry(key, bestEval, depth, flag, bestMove);
+    // Only store TT entry if search was not stopped
+    if (!stopSearch){
+        TTEntry::Flag flag =  (bestEval <= originalAlpha) ? TTEntry::UPPERBOUND
+                            : (bestEval >= beta) ? TTEntry::LOWERBOUND
+                            : TTEntry::EXACT;
+        tt.putEntry(key, bestEval, depth, flag, bestMove);
+    }
 
     return bestEval;
-
 }
 
 ScoredMove iterativeDeepening(Board& board, int maxDepth)
@@ -322,64 +299,114 @@ ScoredMove iterativeDeepening(Board& board, int maxDepth)
     int ply = board.getPly();
     tt.setGeneration(ply);
 
-    // for draw by repetition detection:
+    // Remove TT entry for repetition detection at root
     tt.removeEntry(board);
 
+    // Generate initial moves
     std::vector<Move> moves;
     moves.reserve(40);
     board.legalMoves(moves);
-    ScoredMove bestMove = ScoredMove(evaluate(board), moves[0]);
 
+    ScoredMove bestMove = ScoredMove(0, moves[0]);
+
+    // Prepare move ordering vectors
     std::vector<ScoredMove> thisOrder;
     thisOrder.reserve(moves.size());
-    for (int i = 0; i < moves.size(); i++) thisOrder.emplace_back(0, moves[i]);
+    for (const Move& m : moves) thisOrder.emplace_back(0, m);
+
     std::vector<ScoredMove> nextOrder;
     nextOrder.reserve(moves.size());
 
+    // Iterative deepening loop
     for (int depth = 1; depth <= maxDepth; depth++){
+        bool firstMove = true;
 
-        bool move0 = true;
+        // if (debugMode) std::cout << "Depth: " << depth << " ";
 
         for (const ScoredMove& sm : thisOrder){
-
             Undo undo;
             board.makeMove(sm.move, undo);
             tt.removeEntry(board); // repetition detection fix
 
-            int alpha = bestMove.eval - ASPIRATION_MARGIN;
-            int beta = bestMove.eval + ASPIRATION_MARGIN;
-            int eval = -negamax(board, depth - 1, -beta, -alpha, 1);
+            int eval = 0;
 
-            if (eval <= alpha || eval >= beta) eval = -negamax(board, depth - 1, MIN_EVAL, MAX_EVAL, 1);
-
-            board.unmakeMove(sm.move, undo);
-
-            if (move0) { bestMove = ScoredMove(eval, sm.move); move0 = false; }
-            if (!stopSearch){
+            if (firstMove){
+                eval = -negamax(board, depth - 1, MIN_EVAL, MAX_EVAL, 1);
+                if (!stopSearch) bestMove = {eval, sm.move};
+                firstMove = false;
                 nextOrder.emplace_back(eval, sm.move);
-                if (bestMove.eval < eval) bestMove = ScoredMove(eval, sm.move);
+                if (debugMode){
+                    pvTable[ply][0] = sm.move;
+                    // Copy child line into this ply
+                    for (int i = 0; i < pvLength[ply + 1]; i++) pvTable[ply][i + 1] = pvTable[ply + 1][i];
+                    pvLength[ply] = pvLength[ply + 1] + 1;
+                }
+                // if (debugMode) std::cout << " - Best Line: " << moveToUCI(bestMove.move) << " Eval: " << bestMove.eval;
+            }
+            else{
+                int alpha = bestMove.eval - ASPIRATION_MARGIN;
+                int beta  = bestMove.eval + ASPIRATION_MARGIN;
+                eval = -negamax(board, depth - 1, -beta, -alpha, 1);
+
+                // Re-search if outside aspiration window
+                if (eval <= alpha || eval >= beta){
+                    eval = -negamax(board, depth - 1, MIN_EVAL, MAX_EVAL, 1);
+                    if (stopSearch) break;
+                    if (bestMove.eval < eval){
+                        bestMove = ScoredMove(eval, sm.move);
+                        if (debugMode){
+                            pvTable[ply][0] = sm.move;
+                        
+                            // Copy child line into this ply
+                            for(int i = 0; i < pvLength[ply + 1]; i++){
+                                pvTable[ply][i + 1] = pvTable[ply + 1][i];
+                            }
+                            pvLength[ply] = pvLength[ply + 1] + 1;
+                        }
+                        // if (debugMode) std::cout << " - Best Line: " << moveToUCI(bestMove.move) << " Eval: " << bestMove.eval;
+                    }
+                }
+
+                nextOrder.emplace_back(eval, sm.move);
             }
 
+            board.unmakeMove(sm.move, undo);
+            if (stopSearch){
+                if (debugMode){
+                    std::cout << "Depth " << depth << " - CANCELLED - Principal Variation: ";
+                    for (int i = 0; i < pvLength[0]; i++){
+                        std::cout << moveToUCI(pvTable[0][i]); // replace with move-to-string
+                        if (i < pvLength[0] - 1) std::cout << " ";
+                    }
+                    std::cout << ", Eval: " << bestMove.eval << std::endl;
+                }
+                return bestMove;
+            }
         }
+        if (debugMode){
+            std::cout << "Depth " << depth << " Principal Variation: ";
+            for (int i = 0; i < pvLength[0]; i++){
+                std::cout << moveToUCI(pvTable[0][i]); // replace with move-to-string
+                if (i < pvLength[0] - 1) std::cout << " ";
+            }
+            std::cout << ", Eval: " << bestMove.eval << std::endl;
+        }
+        // if (debugMode) std::cout << "\n";
 
-        std::sort(nextOrder.begin(), nextOrder.end());
+        // Sort moves for next iteration
+        std::sort(nextOrder.begin(), nextOrder.end(), [](const ScoredMove& a, const ScoredMove& b){
+            return a.eval > b.eval; // descending
+        });
         std::swap(thisOrder, nextOrder);
         nextOrder.clear();
 
-        if (debugMode && !stopSearch){
-            std::cout << "Depth: " << depth << " - ";
-            std::cout << "Best Move: " << moveToUCI(bestMove.move) << ", Eval: " << bestMove.eval << "\n";
-        }
-
-        if (stopSearch) break;
-        if (abs(bestMove.eval) >= (MATE_SCORE - MAX_DEPTH - 1)) return bestMove;
-
+        // Early termination on mate found
+        if (stopSearch || abs(bestMove.eval) >= (MATE_SCORE - MAX_DEPTH - 1)) break;
     }
 
     return bestMove;
 }
 
-// returns UCI
 std::string basicBotBestMove(Board& board, int maxDepth)
 {
     std::string fen = board.generateFen();
@@ -396,5 +423,8 @@ std::string basicBotBestMove(Board& board, int maxDepth)
     return moveToUCI(sm.move);
 }
 
+void loadNNUE(const std::string filename) { nnue = NNUE(filename); }
+int staticEvalNNUE(Board& b) { return nnue.evaluate(b); }
+void clearTT() { tt.clear(); }
 void setStopSearch(bool b) { stopSearch = b; }
 void setDebug(bool b) { debugMode = b; }

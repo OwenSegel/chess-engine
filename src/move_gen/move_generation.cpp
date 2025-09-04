@@ -44,12 +44,12 @@ void generateMoves(const Board& board, bool turn, std::vector<Move>& allMoves)
 {
 
     auto& bitboards = board.getBitboards();
-    uint64_t oppPieces = board.oppPieces();
-    uint64_t ownPieces = board.ownPieces();
-    uint64_t allPieces = ownPieces | oppPieces;
-    int epSquare = board.enPassantSquare();
+    uint64_t ownPieces = turn ? board.getWhitePieces() : board.getBlackPieces();
+    uint64_t oppPieces = turn ? board.getBlackPieces() : board.getWhitePieces();
     bool canCastleLong = turn ? board.canCastleLongWhite() : board.canCastleLongBlack();
     bool canCastleShort = turn ? board.canCastleShortWhite() : board.canCastleShortBlack();
+    uint64_t allPieces = board.allPieces();
+    int epSquare = board.enPassantSquare();
     int add = turn ? 0 : 6;
 
     // pawns
@@ -88,8 +88,8 @@ void generateCaptures(const Board& board, bool turn, std::vector<Move>& allMoves
 {
 
     auto& bitboards = board.getBitboards();
-    uint64_t oppPieces = board.oppPieces();
-    uint64_t ownPieces = board.ownPieces();
+    uint64_t ownPieces = turn ? board.getWhitePieces() : board.getBlackPieces();
+    uint64_t oppPieces = turn ? board.getBlackPieces() : board.getWhitePieces();
     uint64_t allPieces = ownPieces | oppPieces;
     int epSquare = board.enPassantSquare();
     int add = turn ? 0 : 6;
@@ -127,6 +127,10 @@ void generateCaptures(const Board& board, bool turn, std::vector<Move>& allMoves
 bool isSquareAttacked(const Board& board, bool turn, int square)
 {
 
+    // std::vector<Move> moves;
+    // moves.reserve(218);
+    // generateMoves(board, board.turn(), moves);
+    // for (const Move& m : moves) if (m.to() == square) return true;
     auto& bitboards = board.getBitboards();
     int add = turn ? 0 : 6;
     uint64_t sq = 1ULL << square;

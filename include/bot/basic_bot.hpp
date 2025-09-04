@@ -19,7 +19,12 @@ static constexpr int MIN_EVAL = INT_MIN;
 static constexpr int MATE_SCORE = 100000;
 static constexpr int MAX_DEPTH = 250;
 
-int evaluate(const Board& board);
+int evaluate(Board& board);
+ScoredMove iterativeDeepening(Board& board, int maxDepth);
 std::string basicBotBestMove(Board& board, int maxDepth);
+
+void loadNNUE(const std::string filename);
+int staticEvalNNUE(Board& b);
+void clearTT();
 void setStopSearch(bool b);
 void setDebug(bool b);

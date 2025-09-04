@@ -44,6 +44,7 @@ class TranspositionTable
         void setGeneration(int generation);
         void removeEntry(const Board& board);
         void putEntry(uint64_t zk, int e, int depth, int flag, Move m);
+        void clear();
 
 };
 

@@ -14,14 +14,17 @@ class Board
 
     private:
         std::array<uint64_t, 12> bitboards;
-        std::array<int, 64> pieceAtSquare;
+        std::array<int8_t, 64> pieceAtSquare;
         std::unordered_map<uint64_t, int> prevPositions;
         uint64_t currentZK;
-        // int halfmoveClock; // 50 move rule (pawn move or capture)
-        int ply;
-        int epSquare;
+        uint8_t halfmoveClock; // 50 move rule (pawn move or capture)
+        uint16_t ply;
+        int8_t epSquare;
         uint8_t castlingRights;
         bool whiteTurn;
+        // uint64_t whitePieces;
+        // uint64_t blackPieces;
+        // uint64_t occupiedSquares;
 
     public:
         Board();
@@ -30,6 +33,8 @@ class Board
         int pieceToBitboardIdx(char c);
         std::string generateFen() const;
         void flipSides();
+        int findPieceForMove(int type, int toSquare, int fromFile, int fromRank, bool whiteTurn);
+        Move parseAlgebraicMove(const std::string &san);
         void legalMoves(std::vector<Move>& moves);
         void legalCapturesAndPromos(std::vector<Move>& moves);
         void checkLegalMoves(std::vector<Move>& moves);
@@ -41,7 +46,7 @@ class Board
         bool inStalemate(bool turn);
         bool isInsufficientMaterial() const;
         bool isDrawByRepetition();
-        // bool is50MoveRule() const;
+        bool is50MoveRule() const;
         bool isDraw();
         // //
         int repNum();
@@ -61,19 +66,19 @@ class Board
         void uncastle(int kingFrom, int kingTo, int rookFrom, int rookTo);
         void unEnPassant(int from, int to);
         void unpromote(int from, int to, int promoPieceType, int capturedPiece);
-        int pieceAt(int sq) const;
+        int8_t pieceAt(int sq) const;
         void updateCastlingRights(const Move& move, int pieceType, int capturedPieceIdx, int to);
         const std::array<uint64_t, 12>& getBitboards() const;
         int enPassantSquare() const;
         bool turn() const;
         uint64_t getKey() const;
         uint64_t allPieces() const;
-        uint64_t oppPieces() const;
-        uint64_t ownPieces() const;
-        uint64_t getColorPieces(bool color) const;
+        uint64_t getWhitePieces() const;
+        uint64_t getBlackPieces() const;
         int countPieces() const;
-        int getPly() const;
-        const std::array<int, 64>& getPieceAtArray() const;
+        uint16_t getPly() const;
+        const std::array<int8_t, 64>& getPieceAtArray() const;
+        uint8_t getHalfmoveClock() const;
         bool canCastleShortWhite() const;
         bool canCastleLongWhite() const;
         bool canCastleShortBlack() const;

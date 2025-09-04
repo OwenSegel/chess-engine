@@ -1,6 +1,7 @@
 #include "interface/uci.hpp"
 #include "board/board.hpp"
 #include "move_gen/move.hpp"
+#include "bot/opening_book.hpp"
 #include "bot/basic_bot.hpp"
 #include "bot/scored_move.hpp"
 #include "bot/transposition_table.hpp"
@@ -77,10 +78,11 @@ std::string moveToUCI(const Move& move)
     return uci;
 }
 
-std::string formatEval(int eval)
+std::string formatEval(int eval, bool turn)
 {
     if ((abs(eval) >= (MATE_SCORE-2*depth-2))) return "#" + std::to_string((abs(eval-MATE_SCORE))/2);
-    return std::to_string(eval);
+    int mult = turn ? -1 : 1;
+    return std::to_string(eval * mult);
 }
 
 int parseInt(const std::string& s)
@@ -215,6 +217,32 @@ size_t getMemoryUsageMB()
     return usage.ru_maxrss / (1024 * 1024);  // In MB (mac)
 }
 
+void test50(int iterations)
+{
+    Board b;
+    for (int i = 0; i < iterations; i++){
+        std::vector<Move> moves;
+        b.legalMoves(moves);
+        if (moves.size() == 0) break;
+        Undo u;
+        Move m;
+        bool found = false;
+        for (const Move& mv : moves){
+            if (!(b.isCapture(mv) || mv.isPromotion() || mv.isEnPassant() || mv.pieceType() == 0)){
+                m = mv;
+                found = true;
+                break;
+            }
+        }
+        b.makeMove(m, u);
+    }
+    std::cout << "Halfmove clock: " << (int)b.getHalfmoveClock() << "\n";
+    if (b.is50MoveRule()) std::cout << "draw\n";
+    else if (b.inMate(b.turn())) std::cout << "mate\n";
+    else if (b.inCheck(b.turn())) std::cout << "check\n";
+    else std::cout << "none\n";
+}
+
 void uciLoop()
 {
     std::string line;
@@ -228,7 +256,7 @@ void uciLoop()
             std::cout << "uciok\n";
         }
         else if (token == "isready") std::cout << "readyok\n";
-        else if (token == "ucinewgame") board = Board();
+        else if (token == "ucinewgame"){ board = Board(); }
         else if (token == "perft"){
             int depth = 0;
             iss >> depth;
@@ -260,15 +288,32 @@ void uciLoop()
                     }
                 }
             }
+            else if (posType == "fen"){
+                clearTT();
+                std::string fen;
+                std::string word;
+                for (int i = 0; i < 6; ++i){
+                    iss >> word;
+                    fen += word + " ";
+                }
+                board = Board(fen);
+                std::string next;
+                iss >> next;
+                if (next == "moves"){
+                    std::string moveStr;
+                    while (iss >> moveStr){
+                        Move m = parseMove(moveStr, board);
+                        Undo u;
+                        board.makeMove(m, u);
+                    }
+                }
+            }
+            else {
+                std::cout << "Unknown position type: " << posType << "\n";
+            }
         }
         else if (token == "test") { perftTest(); repetitionTest(); undoTest(); }
         else if (token == "debug") { setBenchmarkDebug(true); }
-        // else if (token == "benchmark"){
-        //     std::string type;
-        //     iss >> type;
-        //     if (type == "perft") perftBenchmark();
-        //     else if (type == "bot") type = type; // placeholder
-        // }
         else if (token == "fen") std::cout << board.generateFen() << "\n";
         else if (token == "f"){
             std::string fen;
@@ -290,15 +335,71 @@ void uciLoop()
             }
         }
         else if (token == "go") startSearch(iss);
+        else if (token == "go_eval"){
+            std::string mtMarker;
+            int mt = 0;
+            iss >> mtMarker;
+            if (mtMarker == "movetime"){
+                std::string timeStr;
+                iss >> timeStr;
+                mt = parseInt(timeStr);
+            }
+            if (mt <= 0) mt = 1000;  // default to 1 second
+            setStopSearch(true);
+            if (searchThread.joinable()) searchThread.join();  // Wait for termination
+            std::vector<Move> legal;
+            board.legalMoves(legal);
+            if (!legal.empty()){
+                setStopSearch(false);
+                std::atomic<bool> searchDone;
+                searchDone = false;
+                searchThread = std::thread([&searchDone] {
+                    std::string fen = board.generateFen();
+                    if (isPosInBook(fen)) std::cout << "bestmove " << getNextMove(fen) << " score opening\n";
+                    else{
+                        ScoredMove bestMove = iterativeDeepening(board, 100);
+                        std::cout << "bestmove " << moveToUCI(bestMove.move) << " score " << formatEval(bestMove.eval, board.turn()) << "\n";
+                    }
+                    searchDone = true;
+                });
+                auto start = std::chrono::high_resolution_clock::now();
+                auto now = std::chrono::high_resolution_clock::now();
+                auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
+                while (!searchDone && elapsed < mt){
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    auto now = std::chrono::high_resolution_clock::now();
+                    elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
+                }
+                setStopSearch(true);
+                if (searchThread.joinable()) searchThread.join();
+            }
+            else std::cout << "bestmove 0000 score 0\n";
+        }
+        else if (token == "test_50"){
+            int iterations = 50;
+            std::string iterStr;
+            iss >> iterStr;
+            int parsed = parseInt(iterStr);
+            if (parsed > 0) iterations = parsed;
+            test50(iterations);
+        }
         else if (token == "stop"){
             setStopSearch(true);
             if (searchThread.joinable()) searchThread.join();  // Wait for termination
+        }
+        else if (token == "printmoves"){
+            std::vector<Move> moves;
+            board.legalMoves(moves);
+            for (const Move& m : moves) std::cout << moveToUCI(m) << " ";
+            std::cout << "\n";
         }
         else if (token == "debugon") setDebug(true);
         else if (token == "debugoff") setDebug(false);
         else if (token == "memoryusage") std::cout << getMemoryUsageMB() << " MBs\n";
         else if (token == "print") printBoard(board.getBitboards());
         else if (token == "ply") std::cout << "Current Ply: " << board.getPly() << "\n";
+        else if (token == "nnue_eval") std::cout << "NNUE Static Evaluation: " << staticEvalNNUE(board) << "\n";
+        else if (token == "static_eval") std::cout << "Static Evaluation: " << evaluate(board) << "\n";
         else if (token == "quit") break;
         else std::cout << "Unknown Command\n";
     }
